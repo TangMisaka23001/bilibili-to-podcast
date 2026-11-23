@@ -54,6 +54,21 @@ FileNotFoundError: [Errno 2] No such file or directory: 'output/bilibili-new/109
 """
 
 
+LOG_TASK_FAILURE = """===> stage: b2p-fetch
+2026-11-22 03:04:51 - bilibili_podcast - ERROR - ===> BV1aFsb6AEte: playurl mirror fallback failed: no playurl mirror delivered BV1aFsb6AEte
+2026-11-22 03:04:51 - bilibili_podcast - ERROR - ===> failed BV1aFsb6AEte: ERROR: Postprocessing: ffprobe and ffmpeg not found. Please install or provide the path using --ffmpeg-location
+===> stage: b2p-rss
+2026-11-22 03:13:33 - bilibili_podcast - WARNING - ===> season: skipping 3729300/BV1aFsb6AEte (audio missing)
+===> stage summary: b2p-fetch=0 b2p-rss=0
+"""
+
+LOG_YTDLP_ERROR = """===> stage: b2p-fetch
+ERROR: [download] Got error: HTTP Error 567: Unknown Status. Giving up after 10 retries
+2026-11-22 03:04:51 - bilibili_podcast - WARNING - ===> BV1aFsb6AEte: format worstaudio/worst failed, trying next: ERROR: unable to download video data
+===> stage summary: b2p-fetch=0
+"""
+
+
 def _failed_log(log: str) -> str:
     """Only the log of failing stages, exactly like weekly_run does."""
     codes = weekly_run._stage_codes(log)
@@ -110,6 +125,109 @@ def test_traceback_is_classified_as_code():
 def test_healthy_log_has_no_findings():
     buckets = weekly_run._classify(_failed_log(LOG_OK))
     assert buckets == {"cookie": [], "network": [], "code": []}
+
+
+def test_task_failures_are_collected_even_when_stages_exit_zero():
+    """A stage may exit 0 while single episodes failed — that is still a failure.
+
+    Without this the weekly report stays green while episodes quietly drop out
+    of the feeds.
+    """
+    failures = weekly_run._task_failures(LOG_TASK_FAILURE)
+    assert failures
+    labels = {item["label"] for item in failures}
+    assert "缺少 ffmpeg/ffprobe，音频抽取失败" in labels
+    assert "播放地址回退失败，音频未取到" in labels
+    episodes = {bv for item in failures for bv in item["episodes"]}
+    assert "BV1aFsb6AEte" in episodes
+
+
+def test_task_failures_ignore_ytdlp_own_error_output():
+    """yt-dlp writes its own ``ERROR:`` lines; the playurl fallback recovers."""
+    assert weekly_run._task_failures(LOG_YTDLP_ERROR) == []
+
+
+def test_dependency_issues_detect_missing_ffmpeg():
+    issues = weekly_run._dependency_issues(LOG_TASK_FAILURE)
+    assert issues
+    assert "ffmpeg" in issues[0]["label"]
+
+
+def test_verdict_is_dependency_when_only_ffmpeg_is_missing():
+    buckets = weekly_run._classify(_failed_log(LOG_TASK_FAILURE))
+    failures = weekly_run._task_failures(LOG_TASK_FAILURE)
+    dependencies = weekly_run._dependency_issues(LOG_TASK_FAILURE)
+    ok, verdict = weekly_run._verdict(0, {}, buckets, failures, dependencies)
+    assert ok is False
+    assert verdict == "dependency"
+
+
+def test_verdict_is_ok_for_a_healthy_round():
+    buckets = weekly_run._classify(_failed_log(LOG_OK))
+    ok, verdict = weekly_run._verdict(
+        0, {}, buckets, weekly_run._task_failures(LOG_OK),
+        weekly_run._dependency_issues(LOG_OK),
+    )
+    assert ok is True
+    assert verdict == "ok"
+
+
+def test_verdict_prefers_code_over_dependency():
+    buckets = weekly_run._classify(_failed_log(LOG_CODE))
+    failures = weekly_run._task_failures(LOG_CODE)
+    dependencies = weekly_run._dependency_issues(LOG_CODE)
+    ok, verdict = weekly_run._verdict(
+        1, {"b2p-rss": 1}, buckets, failures, dependencies
+    )
+    assert verdict == "code"
+
+
+def test_snapshot_local_copies_the_feed_tree(tmp_path):
+    source = tmp_path / "output" / "rss"
+    _feed(source / "season" / "1.xml", [("BV1abcdefghj", "标题", 100)])
+    _feed(source / "new.xml", [("BV2abcdefghj", "标题", 100)])
+    target = tmp_path / "snapshot"
+
+    weekly_run._snapshot(source, target)
+
+    assert (target / "season" / "1.xml").is_file()
+    assert (target / "new.xml").is_file()
+
+
+def test_snapshot_remote_pulls_the_feed_tree_from_object_storage(tmp_path):
+    """With the s3 backend the feeds are in the bucket, not on this disk."""
+    bucket = {}
+
+    class FakeStore:
+        def list_objects(self, prefix=""):
+            return {
+                key: len(data)
+                for key, data in bucket.items()
+                if key.startswith(prefix)
+            }
+
+        def get_bytes(self, key):
+            return bucket[key]
+
+    class FakeRoot:
+        store = FakeStore()
+        key = "rss"
+
+        def __str__(self):
+            return self.key
+
+    bucket["rss/new.xml"] = b"<rss>new</rss>"
+    bucket["rss/season/1.xml"] = b"<rss>season</rss>"
+    bucket["rss/season/1.xml.txt"] = b"not a feed"
+    bucket["audio/other.m4a"] = b"audio"
+    target = tmp_path / "snapshot"
+
+    weekly_run._snapshot(FakeRoot(), target)
+
+    assert (target / "new.xml").read_bytes() == b"<rss>new</rss>"
+    assert (target / "season" / "1.xml").read_bytes() == b"<rss>season</rss>"
+    assert not (target / "season" / "1.xml.txt").exists()
+    assert not (target / "audio").exists()
 
 
 def _feed(path: Path, items: list[tuple[str, str, int]]) -> None:

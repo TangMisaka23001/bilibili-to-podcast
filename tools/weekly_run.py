@@ -6,12 +6,12 @@ Usage:
 
 The script is the mechanical part of the weekly cron job:
 
-1. snapshot ``output/rss`` so we can tell what the feeds changed;
+1. snapshot the generated ``rss/`` tree so we can tell what the feeds changed;
 2. run ``start.sh`` and capture every log line;
 3. work out which stage failed and why — an expired cookie or a network hiccup
    is expected and must not be "fixed", a traceback in our own code is a bug
    worth fixing;
-4. snapshot ``output/rss`` again and diff the two.
+4. snapshot ``rss/`` again and diff the two.
 
 It prints a machine readable summary (last lines are JSON) so the agent that
 runs this can act on the result and then notify the user.
@@ -22,6 +22,18 @@ log can be split back into stages.  Only a *failing* stage is classified:
 during a healthy run yt-dlp still logs ``HTTP Error 567`` warnings that the
 playurl fallback then recovers from, and reporting those as "network problems"
 every single week would be noise, not signal.
+
+Two subtleties that a naive stage-only view would miss:
+
+* The RSS tree does not necessarily live on this disk.  Since the pipeline
+  moved to object storage (commit c7d4a44) the local ``output/`` directory is
+  gone, so a local-only snapshot would compare two empty directories and
+  report "no changes" every single week.  The snapshot therefore follows the
+  configured storage backend.
+* A stage can exit 0 while individual episodes failed — by design, one broken
+  video must not stop the whole round.  The stage summary then stays green and
+  the dropped episodes go unnoticed, so task-level failures are collected
+  from our own logger's ERROR lines as well.
 """
 from __future__ import annotations
 
@@ -32,9 +44,17 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 DIFF_TOOL = HERE / "rss_diff.py"
+
+try:
+    from bilibili_podcast.config_loader import load_yaml_config
+    from bilibili_podcast.store import resolve_root
+except Exception:  # pragma: no cover - 没装包时只能看本地磁盘
+    load_yaml_config = None
+    resolve_root = None
 
 #: Hard limit for one pipeline run. A full re-download of every episode can take
 #: a long time, but not hours — a hung stage must not block the weekly report
@@ -78,8 +98,36 @@ CODE_PATTERNS = [
     (r"===> stage \S+ failed with exit code", "阶段执行失败"),
 ]
 
+#: Patterns that mean "a system dependency is missing".  Not a bug in the
+#: pipeline, but it kills a stage just as hard, so it must not be dismissed
+#: as "unknown" either.
+DEPENDENCY_PATTERNS = [
+    (r"ffprobe and ffmpeg not found", "ffmpeg/ffprobe 未安装"),
+    (r"No such file or directory: 'ffmpeg'", "ffmpeg 未安装"),
+]
+
 STAGE_MARKER = re.compile(r"^===> stage: (\S+)\s*$")
 STAGE_SUMMARY = re.compile(r"^===> stage summary: (.+)$")
+
+#: Our own logger writes ``<ts> - <logger> - <level> - <message>``.  Anything
+#: at ERROR level coming from ``bilibili_podcast`` is a task-level failure: a
+#: stage may exit 0 while individual episodes failed — by design, one broken
+#: video must not stop the whole round — and the dropped episodes would
+#: otherwise go unnoticed.  yt-dlp's own output ("ERROR: ...") never matches
+#: this shape, so recoverable format fallbacks are not misread as failures.
+TASK_ERROR_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} - bilibili_podcast[\w.]* - ERROR - (?P<msg>.*)$"
+)
+
+#: Labels for task-level failures, most specific first.
+TASK_FAILURE_PATTERNS = [
+    (r"ffprobe and ffmpeg not found|No such file or directory: 'ffmpeg'",
+     "缺少 ffmpeg/ffprobe，音频抽取失败"),
+    (r"playurl mirror fallback failed", "播放地址回退失败，音频未取到"),
+    (r"audio missing", "音频缺失"),
+]
+
+BV_RE = re.compile(r"BV[0-9A-Za-z]{10}")
 
 
 def _classify(text: str) -> list[dict]:
@@ -135,16 +183,147 @@ def _stage_codes(log_text: str) -> dict[str, int]:
     return codes
 
 
-def _snapshot(rss_dir: Path, target: Path) -> None:
+def _snapshot_local(rss_dir: Path, target: Path) -> None:
     if target.exists():
         return
     target.mkdir(parents=True, exist_ok=True)
     if not rss_dir.is_dir():
         return
-    for path in rss_dir.rglob("*.xml"):
+    for path in sorted(rss_dir.rglob("*.xml")):
         dest = target / path.relative_to(rss_dir)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(path.read_bytes())
+
+
+def _snapshot_remote(rss_root: Any, target: Path) -> None:
+    """Copy the RSS tree out of object storage into a local directory.
+
+    The RSS feeds live wherever the pipeline wrote them.  With the object
+    storage backend that is the bucket, not this disk, so the snapshot has to
+    pull them down — otherwise "before" and "after" are both empty and every
+    week looks like "no change".
+
+    The listing is taken from the store rather than by walking the tree, so
+    one LIST call covers the whole feed directory.
+    """
+    if target.exists():
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    store = rss_root.store
+    prefix = str(rss_root).strip("/")
+    base = f"{prefix}/" if prefix else ""
+    for key in sorted(store.list_objects(prefix)):
+        if base and not key.startswith(base):
+            continue
+        rel = key[len(base):]
+        if not rel.endswith(".xml"):
+            continue
+        dest = target / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(store.get_bytes(key))
+
+
+def _rss_root(root: Path) -> Any:
+    """Resolve the ``rss/`` directory, honouring the configured backend."""
+    config_path = root / "config.yaml"
+    if config_path.is_file() and load_yaml_config is not None and resolve_root is not None:
+        try:
+            config = load_yaml_config(config_path)
+            return resolve_root(config, root / "output") / "rss"
+        except Exception as exc:  # 凭据缺失/配置损坏时退回本地，不该让巡检崩掉
+            print(f"[weekly_run] warning: cannot resolve storage backend: {exc}")
+    return root / "output" / "rss"
+
+
+def _snapshot(rss_root: Any, target: Path) -> None:
+    """Copy the RSS tree into ``target`` (local dir or object-storage root)."""
+    if isinstance(rss_root, Path):
+        _snapshot_local(rss_root, target)
+    else:
+        _snapshot_remote(rss_root, target)
+
+
+def _task_failures(log_text: str) -> list[dict]:
+    """Collect task-level failures from our own logger's ERROR lines.
+
+    A stage can exit 0 while individual episodes failed — one broken video
+    must not stop the whole round.  The stage summary then stays green and the
+    dropped episodes go unnoticed, so the ERROR lines are collected here.
+
+    Only ``bilibili_podcast`` loggers count: yt-dlp writes its own
+    ``ERROR: ...`` output, which is usually recoverable (the playurl fallback
+    picks the episode up) and must not be reported as a failure.
+    """
+    failures: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for line in log_text.splitlines():
+        match = TASK_ERROR_RE.match(line.strip())
+        if not match:
+            continue
+        message = match.group("msg").strip()
+        label = ""
+        for pattern, name in TASK_FAILURE_PATTERNS:
+            if re.search(pattern, message):
+                label = name
+                break
+        key = (label, message)
+        if key in seen:
+            continue
+        seen.add(key)
+        failures.append({
+            "label": label or "任务级失败",
+            "line": message[:400],
+            "episodes": sorted(set(BV_RE.findall(message))),
+        })
+    return failures
+
+
+def _dependency_issues(log_text: str) -> list[dict]:
+    """Find "a system dependency is missing" lines in the log.
+
+    Not a bug in the pipeline, but it kills a stage just as hard, so it must
+    not be dismissed as "unknown" either.
+    """
+    issues: list[dict] = []
+    seen: set[str] = set()
+    for line in log_text.splitlines():
+        for pattern, label in DEPENDENCY_PATTERNS:
+            if not re.search(pattern, line):
+                continue
+            if label in seen:
+                break
+            seen.add(label)
+            issues.append({"label": label, "line": line.strip()[:400]})
+            break
+    return issues
+
+
+def _verdict(
+    returncode: int,
+    failed_stages: dict[str, int],
+    buckets: dict[str, list[dict]],
+    task_failures: list[dict],
+    dependency_issues: list[dict],
+) -> tuple[bool, str]:
+    """Decide whether the round was complete, and what to blame for it.
+
+    A stage may exit 0 while individual episodes failed — by design, one
+    broken video must not stop the whole round — so the stage summary alone
+    cannot tell whether the round was really complete.
+    """
+    ok = returncode == 0 and not failed_stages and not task_failures
+    if buckets["code"]:
+        return ok, "code"
+    if buckets["cookie"]:
+        return ok, "cookie"
+    if buckets["network"]:
+        return ok, "network"
+    if task_failures:
+        # No stage crashed and no credential/network trouble: the round ran
+        # but some episodes did not make it into the feeds.  A missing system
+        # dependency explains it; anything else is a code problem.
+        return ok, "dependency" if dependency_issues else "code"
+    return ok, "ok"
 
 
 def _cleanup(directory: Path) -> None:
@@ -173,8 +352,12 @@ def main(argv: list[str] | None = None) -> int:
     before_dir = reports / f"rss-before-{stamp}"
     after_dir = reports / f"rss-after-{stamp}"
 
-    rss_dir = root / "output" / "rss"
-    _snapshot(rss_dir, before_dir)
+    # The feeds may live in object storage, so the snapshot has to follow the
+    # configured backend instead of assuming a local ``output/rss`` directory.
+    # The root is resolved again for the second snapshot: the object store
+    # caches its listing, so a reused handle would hand back the "before"
+    # listing again and hide every change.
+    _snapshot(_rss_root(root), before_dir)
 
     print(f"[weekly_run] running start.sh in {root} …", flush=True)
     started = time.time()
@@ -200,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     elapsed = time.time() - started
     log_path.write_text(log_text, encoding="utf-8")
 
-    _snapshot(rss_dir, after_dir)
+    _snapshot(_rss_root(root), after_dir)
     diff_proc = subprocess.run(
         [sys.executable, str(DIFF_TOOL), str(before_dir), str(after_dir)],
         capture_output=True,
@@ -221,11 +404,20 @@ def main(argv: list[str] | None = None) -> int:
     buckets = _classify(failed_logs)
 
     # A traceback anywhere in a failing stage means our code is at fault, even
-    # if the same stage also logged a network hiccup.
-    code_signal = bool(buckets["code"])
+    # if the same stage also logged a network hiccup — _verdict() handles that
+    # ordering.
+    #
+    # Stages are allowed to exit 0 while individual episodes fail, so the
+    # stage summary alone cannot tell whether the round was really complete.
+    task_failures = _task_failures(log_text)
+    dependency_issues = _dependency_issues(log_text)
+
+    ok, verdict = _verdict(
+        returncode, failed_stages, buckets, task_failures, dependency_issues
+    )
 
     summary = {
-        "ok": returncode == 0 and not failed_stages,
+        "ok": ok,
         "exit_code": returncode,
         "timed_out": timed_out,
         "elapsed_sec": round(elapsed, 1),
@@ -236,12 +428,9 @@ def main(argv: list[str] | None = None) -> int:
         "cookie_issues": buckets["cookie"],
         "network_issues": buckets["network"],
         "code_issues": buckets["code"],
-        "verdict": (
-            "code" if code_signal
-            else "cookie" if buckets["cookie"]
-            else "network" if buckets["network"]
-            else "unknown"
-        ) if failed_stages else "ok",
+        "dependency_issues": dependency_issues,
+        "task_failures": task_failures,
+        "verdict": verdict,
         "diff_text": diff_text,
         "log_tail": log_text.splitlines()[-40:],
     }

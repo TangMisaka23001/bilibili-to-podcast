@@ -274,7 +274,11 @@ b2p-cron
 
 ### 每周巡检（带结果汇报）
 
-`tools/weekly_run.py` 在 `start.sh` 外面包了一层：快照 `output/rss` → 跑流水线 → 再快照并 diff，把日志、RSS 变化和失败原因分类（cookie 过期 / 网络问题 / 代码缺陷）整理成 JSON 输出到 `reports/`。
+`tools/weekly_run.py` 在 `start.sh` 外面包了一层：快照 `rss/` 树 → 跑流水线 → 再快照并 diff，把日志、RSS 变化和失败原因分类（cookie 过期 / 网络问题 / 代码缺陷）整理成 JSON 输出到 `reports/`。
+
+快照跟随 `config.yaml` 里的存储后端：默认本地是 `output/rss`，切到对象存储（`storage.backend: s3`）后 feed 在桶里，脚本会把它们拉下来再对比——否则两次快照都是空的，每轮都会误报「无变化」。
+
+阶段退出码全 0 也不代表这轮完整：单个视频失败是设计允许的（不拖累整轮），但掉集会悄无声息。脚本因此会额外收集自有 logger 的 `ERROR` 行，单独报成 `task_failures`，并在 summary 的 `ok` 字段里体现出来。
 
 ```bash
 .venv/bin/python tools/weekly_run.py
