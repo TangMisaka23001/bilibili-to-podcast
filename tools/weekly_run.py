@@ -43,12 +43,30 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 HERE = Path(__file__).resolve().parent
 DIFF_TOOL = HERE / "rss_diff.py"
 
+
+class _ResolveRoot(Protocol):
+    """Mirror of ``bilibili_podcast.store.resolve_root`` — the import below can
+    fail, and a bare ``Callable[...]`` cannot express the default arguments."""
+
+    def __call__(
+        self,
+        config: dict[Any, Any] | None,
+        output_root: Path | str = "output",
+        backend: str | None = None,
+    ) -> Any: ...
+
+
+#: 没装包时这两个 import 会失败，_rss_root() 靠 `is not None` 守卫后再调用，
+#: 所以声明成「可调用或 None」—— 否则 mypy 不允许把 None 赋进来。
+load_yaml_config: Callable[[str | Path], dict[Any, Any]] | None
+resolve_root: _ResolveRoot | None
 try:
     from bilibili_podcast.config_loader import load_yaml_config
     from bilibili_podcast.store import resolve_root
@@ -130,7 +148,7 @@ TASK_FAILURE_PATTERNS = [
 BV_RE = re.compile(r"BV[0-9A-Za-z]{10}")
 
 
-def _classify(text: str) -> list[dict]:
+def _classify(text: str) -> dict[str, list[dict]]:
     """Bucket log lines into cookie / network / code buckets.
 
     A line can belong to more than one bucket, but each bucket keeps its own
@@ -376,9 +394,10 @@ def main(argv: list[str] | None = None) -> int:
     except subprocess.TimeoutExpired as exc:
         timed_out = True
         returncode = 124
-        log_text = exc.stdout or ""
-        if isinstance(log_text, bytes):
-            log_text = log_text.decode("utf-8", "replace")
+        # TimeoutExpired.stdout 是 bytes | str | None：text=True 之外的调用方
+        # 也会抛它。先收进 raw 再收窄，log_text 全程保持 str，行为与原来一致。
+        raw = exc.stdout or ""
+        log_text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
         log_text += f"\n[weekly_run] timeout after {RUN_TIMEOUT_SEC}s\n"
     elapsed = time.time() - started
     log_path.write_text(log_text, encoding="utf-8")
