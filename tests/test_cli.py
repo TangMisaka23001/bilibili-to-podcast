@@ -25,7 +25,7 @@ def test_cli_passes_through_when_no_sources(tmp_path):
         "series": [{"uid": "2", "sid": "20"}],
     }
 
-    exit_code, out, err, path = _run_cli(config, tmp_path)
+    exit_code, out, _err, _path = _run_cli(config, tmp_path)
 
     assert exit_code == 0
     loaded = yaml.safe_load(out)
@@ -42,7 +42,7 @@ def test_cli_derives_legacy_from_sources(tmp_path):
         ],
     }
 
-    exit_code, out, err, path = _run_cli(config, tmp_path)
+    exit_code, out, _err, _path = _run_cli(config, tmp_path)
 
     assert exit_code == 0
     loaded = yaml.safe_load(out)
@@ -57,7 +57,7 @@ def test_cli_errors_when_sources_and_legacy_both_present(tmp_path):
         "season": [{"uid": "9", "sid": "99"}],
     }
 
-    exit_code, out, err, path = _run_cli(config, tmp_path)
+    exit_code, _out, err, _path = _run_cli(config, tmp_path)
 
     assert exit_code == 4
     assert "sources" in err and "season" in err
@@ -72,7 +72,7 @@ def test_cli_errors_on_invalid_url_in_sources(tmp_path):
         ],
     }
 
-    exit_code, out, err, path = _run_cli(config, tmp_path)
+    exit_code, _out, err, _path = _run_cli(config, tmp_path)
 
     assert exit_code == 1
     assert "example.com" in err

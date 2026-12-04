@@ -23,7 +23,7 @@ def test_scan_returns_stale_sids(tmp_path: Path):
 
 
 def test_scan_empty_dir(tmp_path: Path):
-    names, paths = _scan(tmp_path, "season", set())
+    names, _paths = _scan(tmp_path, "season", set())
     assert names == []
 
 

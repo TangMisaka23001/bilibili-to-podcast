@@ -176,7 +176,7 @@ def test_verdict_prefers_code_over_dependency():
     buckets = weekly_run._classify(_failed_log(LOG_CODE))
     failures = weekly_run._task_failures(LOG_CODE)
     dependencies = weekly_run._dependency_issues(LOG_CODE)
-    ok, verdict = weekly_run._verdict(
+    _ok, verdict = weekly_run._verdict(
         1, {"b2p-rss": 1}, buckets, failures, dependencies
     )
     assert verdict == "code"
