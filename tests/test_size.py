@@ -1,8 +1,8 @@
 """Tests for bilibili_podcast.cli.size."""
 from __future__ import annotations
 
-import io
 import contextlib
+import io
 from pathlib import Path
 
 from bilibili_podcast.cli.size import _humanize, report

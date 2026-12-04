@@ -4,9 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-
+from bilibili_podcast.cli.prune import _scan, main
 from bilibili_podcast.config_loader import ConfigError
-from bilibili_podcast.cli.prune import main, _scan
 
 
 def test_scan_returns_stale_sids(tmp_path: Path):
