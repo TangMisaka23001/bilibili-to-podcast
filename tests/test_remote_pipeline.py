@@ -7,7 +7,6 @@ prune → fetch → summarize → rss → gen-index → sync 在 ``--backend s3`
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import boto3
 import pytest

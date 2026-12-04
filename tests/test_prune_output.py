@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from bilibili_podcast.cli.prune import prune, PruneResult
+from bilibili_podcast.cli.prune import prune
 
 
 @pytest.fixture
@@ -184,7 +184,8 @@ def test_prune_does_not_touch_season_when_only_new_changed(workspace, tmp_path):
 
 def test_prune_with_new_dry_run_does_not_delete(tmp_path):
     from bilibili_podcast.cli.prune import main as prune_main
-    import io, contextlib
+    import io
+    import contextlib
 
     (tmp_path / "config.yaml").write_text(
         yaml.safe_dump({"RSS_URL_PREFIX": "https://x/"}, allow_unicode=True, sort_keys=False)
