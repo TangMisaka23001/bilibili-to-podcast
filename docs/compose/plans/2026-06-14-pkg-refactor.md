@@ -79,11 +79,12 @@ Importing this module triggers a one-time yaml load. The loader import is
 lazy so the file works whether the caller runs from inside src/ (legacy
 scripts) or from the project root.
 """
+
 from logger import logger
 
 
 RSS_URL_PREFIX = ""
-AUDIO_FORMAT = 'm4a'
+AUDIO_FORMAT = "m4a"
 ACCESS_KEY = ""
 SECRET_KEY = ""
 ENDPOINT_URL = ""
@@ -101,6 +102,7 @@ season_rss_path = "bilibili-season/"
 def _load_global_config():
     import sys
     from pathlib import Path
+
     here = Path(__file__).resolve().parent
     project_root = here.parent
     if str(project_root) not in sys.path:
@@ -201,6 +203,7 @@ bilibili_podcast = ["py.typed"]
 
 ```python
 """bilibili-podcast: turn B站 collection URLs into podcast RSS feeds."""
+
 __version__ = "0.1.0"
 ```
 
@@ -358,6 +361,7 @@ Expected: ImportError.
 
 ```python
 """Channel (Season/Series) handling: meta fetch, video listing, dispatch."""
+
 from __future__ import annotations
 
 import asyncio
@@ -399,19 +403,11 @@ class ChannelRef:
 
 
 def _api_type(t: ChannelType) -> ChannelSeriesType:
-    return (
-        ChannelSeriesType.SEASON
-        if t == ChannelType.SEASON
-        else ChannelSeriesType.SERIES
-    )
+    return ChannelSeriesType.SEASON if t == ChannelType.SEASON else ChannelSeriesType.SERIES
 
 
 def _order(t: ChannelType) -> ChannelOrder:
-    return (
-        ChannelOrder.DEFAULT
-        if t == ChannelType.SEASON
-        else ChannelOrder.CHANGE
-    )
+    return ChannelOrder.DEFAULT if t == ChannelType.SEASON else ChannelOrder.CHANGE
 
 
 def _channel_dir(output_root: Path, ref: ChannelRef) -> Path:
@@ -486,26 +482,21 @@ def fetch_all(refs: list[ChannelRef], output_root: Path = Path("output")) -> Non
 
 ```python
 """Read/write channel and video metadata JSON files."""
+
 import json
 from pathlib import Path
 
 
 def write_channel_meta(channel_dir: Path, meta: dict) -> None:
-    (channel_dir / "meta.json").write_text(
-        json.dumps(meta, indent=2, ensure_ascii=False)
-    )
+    (channel_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
 
 
 def write_channel_videos(channel_dir: Path, videos: list[dict]) -> None:
-    (channel_dir / "videos.json").write_text(
-        json.dumps(videos, indent=2, ensure_ascii=False)
-    )
+    (channel_dir / "videos.json").write_text(json.dumps(videos, indent=2, ensure_ascii=False))
 
 
 def write_video_meta(video_dir: Path, info: dict) -> None:
-    (video_dir / "meta.json").write_text(
-        json.dumps(info, indent=2, ensure_ascii=False)
-    )
+    (video_dir / "meta.json").write_text(json.dumps(info, indent=2, ensure_ascii=False))
 
 
 def write_video_complete(video_dir: Path) -> None:
@@ -524,6 +515,7 @@ def has_video_complete(video_dir_or_channel: Path, bv: str | None = None) -> boo
 
 ```python
 """Audio extraction via yt_dlp + picture download via requests."""
+
 import requests
 import yt_dlp
 
@@ -536,9 +528,7 @@ def download_audio(ref: ChannelRef, bv: str, video_dir: Path) -> None:
     out_template = str(video_dir / bv)
     opts = {
         "format": "worstaudio/worst",
-        "postprocessors": [
-            {"key": "FFmpegExtractAudio", "preferredcodec": AUDIO_FORMAT}
-        ],
+        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": AUDIO_FORMAT}],
         "outtmpl": out_template,
         "cookiefile": "cookie",
     }
@@ -563,6 +553,7 @@ def download_picture(pic_url: str, dest: Path) -> None:
 
 ```python
 """b2p-fetch: pull Bilibili collection audio + meta into local output."""
+
 from __future__ import annotations
 
 import argparse
@@ -637,6 +628,7 @@ Then edit top of `src/bilibili_podcast/storage.py`: replace any `from logger imp
 
 ```python
 """b2p-sync: mirror local output to R2."""
+
 from __future__ import annotations
 
 import argparse
@@ -671,6 +663,7 @@ if __name__ == "__main__":
 
 ```python
 """b2p-cron: 24h scheduler for the pipeline."""
+
 from __future__ import annotations
 
 import time
@@ -773,6 +766,7 @@ Expected: no output.
 
 ```python
 """Logger factory; no module-level handler attachment."""
+
 import logging
 from pathlib import Path
 
@@ -806,6 +800,7 @@ with:
 
 ```python
 from bilibili_podcast.logger import get_logger
+
 logger = get_logger()
 ```
 

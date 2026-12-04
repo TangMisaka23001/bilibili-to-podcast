@@ -35,6 +35,7 @@ Two subtleties that a naive stage-only view would miss:
   the dropped episodes go unnoticed, so task-level failures are collected
   from our own logger's ERROR lines as well.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -110,9 +111,12 @@ COOKIE_PATTERNS = [
 CODE_PATTERNS = [
     (r"Traceback \(most recent call last\)", "Python 抛出未捕获异常"),
     (r"^\s*File \"[^\"]+\", line \d+", "异常栈帧"),
-    (r"\b(?:KeyError|TypeError|AttributeError|ValueError|IndexError|NameError|"
-     r"FileNotFoundError|PermissionError|OSError|JSONDecodeError|AssertionError|"
-     r"ModuleNotFoundError|ImportError)\b", "代码异常类型"),
+    (
+        r"\b(?:KeyError|TypeError|AttributeError|ValueError|IndexError|NameError|"
+        r"FileNotFoundError|PermissionError|OSError|JSONDecodeError|AssertionError|"
+        r"ModuleNotFoundError|ImportError)\b",
+        "代码异常类型",
+    ),
     (r"===> stage \S+ failed with exit code", "阶段执行失败"),
 ]
 
@@ -139,8 +143,10 @@ TASK_ERROR_RE = re.compile(
 
 #: Labels for task-level failures, most specific first.
 TASK_FAILURE_PATTERNS = [
-    (r"ffprobe and ffmpeg not found|No such file or directory: 'ffmpeg'",
-     "缺少 ffmpeg/ffprobe，音频抽取失败"),
+    (
+        r"ffprobe and ffmpeg not found|No such file or directory: 'ffmpeg'",
+        "缺少 ffmpeg/ffprobe，音频抽取失败",
+    ),
     (r"playurl mirror fallback failed", "播放地址回退失败，音频未取到"),
     (r"audio missing", "音频缺失"),
 ]
@@ -159,9 +165,11 @@ def _classify(text: str) -> dict[str, list[dict]]:
         stripped = line.strip()
         if not stripped:
             continue
-        for name, patterns in (("cookie", COOKIE_PATTERNS),
-                               ("network", NETWORK_PATTERNS),
-                               ("code", CODE_PATTERNS)):
+        for name, patterns in (
+            ("cookie", COOKIE_PATTERNS),
+            ("network", NETWORK_PATTERNS),
+            ("code", CODE_PATTERNS),
+        ):
             for pattern, label in patterns:
                 if re.search(pattern, stripped):
                     buckets[name].append({"label": label, "line": stripped[:400]})
@@ -233,7 +241,7 @@ def _snapshot_remote(rss_root: Any, target: Path) -> None:
     for key in sorted(store.list_objects(prefix)):
         if base and not key.startswith(base):
             continue
-        rel = key[len(base):]
+        rel = key[len(base) :]
         if not rel.endswith(".xml"):
             continue
         dest = target / rel
@@ -288,11 +296,13 @@ def _task_failures(log_text: str) -> list[dict]:
         if key in seen:
             continue
         seen.add(key)
-        failures.append({
-            "label": label or "任务级失败",
-            "line": message[:400],
-            "episodes": sorted(set(BV_RE.findall(message))),
-        })
+        failures.append(
+            {
+                "label": label or "任务级失败",
+                "line": message[:400],
+                "episodes": sorted(set(BV_RE.findall(message))),
+            }
+        )
     return failures
 
 
@@ -430,15 +440,13 @@ def _diagnose(log_text: str, returncode: int) -> dict[str, Any]:
     codes = _stage_codes(log_text)
     failed_stages = {name: code for name, code in codes.items() if code != 0}
     stage_logs = _split_stages(log_text)
-    failed_logs = "\n".join(
-        stage_logs.get(name, "") for name in failed_stages
-    ) if failed_stages else ""
+    failed_logs = (
+        "\n".join(stage_logs.get(name, "") for name in failed_stages) if failed_stages else ""
+    )
     buckets = _classify(failed_logs)
     task_failures = _task_failures(log_text)
     dependency_issues = _dependency_issues(log_text)
-    ok, verdict = _verdict(
-        returncode, failed_stages, buckets, task_failures, dependency_issues
-    )
+    ok, verdict = _verdict(returncode, failed_stages, buckets, task_failures, dependency_issues)
     return {
         "ok": ok,
         "exit_code": returncode,

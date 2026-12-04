@@ -122,12 +122,8 @@ def main(argv=None) -> int:
     args = parse_args(argv)
     config = load_active_config(args.config)
     refs = [
-        ChannelRef(type=ChannelType.SEASON, uid=c["uid"], sid=c["sid"])
-        for c in config["season"]
-    ] + [
-        ChannelRef(type=ChannelType.SERIES, uid=c["uid"], sid=c["sid"])
-        for c in config["series"]
-    ]
+        ChannelRef(type=ChannelType.SEASON, uid=c["uid"], sid=c["sid"]) for c in config["season"]
+    ] + [ChannelRef(type=ChannelType.SERIES, uid=c["uid"], sid=c["sid"]) for c in config["series"]]
     fetch_all(refs, output_root=args.output_root)
     return 0
 ```
@@ -145,6 +141,7 @@ def main(argv=None) -> int:
       r2: R2Config
       season: list[ChannelRef]
       series: list[ChannelRef]
+
 
   def load_config(path: Path | str) -> Config: ...
   ```

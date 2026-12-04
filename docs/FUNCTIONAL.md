@@ -139,13 +139,15 @@ python upload_r2.py
 
 ```python
 {
-    "format": "worstaudio/worst",     # 最低码率音频流，文件最小
-    "postprocessors": [{
-        "key": "FFmpegExtractAudio",
-        "preferredcodec": "m4a",      # 输出 m4a 容器
-    }],
+    "format": "worstaudio/worst",  # 最低码率音频流，文件最小
+    "postprocessors": [
+        {
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "m4a",  # 输出 m4a 容器
+        }
+    ],
     "outtmpl": "{base_path}/{channel}/{bv}/{bv}",
-    "cookiefile": "cookie"            # 会员/登录内容需要
+    "cookiefile": "cookie",  # 会员/登录内容需要
 }
 ```
 
@@ -221,7 +223,7 @@ Session().client(
     service_name="s3",
     aws_access_key_id=ACCESS_KEY,
     aws_secret_access_key=SECRET_KEY,
-    endpoint_url=ENDPOINT_URL,    # R2 的 endpoint
+    endpoint_url=ENDPOINT_URL,  # R2 的 endpoint
 )
 ```
 
@@ -299,7 +301,7 @@ B 站 API 文档：<https://nemo2011.github.io/bilibili-api/#/>
 `config.py` 顶部：
 
 ```python
-AUDIO_FORMAT = 'mp3'  # 改这里
+AUDIO_FORMAT = "mp3"  # 改这里
 ```
 
 yt_dlp 的 `FFmpegExtractAudio` 后处理器支持 `mp3` / `m4a` / `opus` 等。
@@ -309,7 +311,7 @@ yt_dlp 的 `FFmpegExtractAudio` 后处理器支持 `mp3` / `m4a` / `opus` 等。
 `src/cron.py`：
 
 ```python
-schedule.every(24).hours.do(job)   # 改这里
+schedule.every(24).hours.do(job)  # 改这里
 ```
 
 支持 `minutes` / `hours` / `days` / 具体时间（`at('HH:MM')`）。

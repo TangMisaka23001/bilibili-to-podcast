@@ -14,6 +14,7 @@ The comparison is content based: an episode is identified by the BV id found
 in its enclosure URL (falling back to the item link), so a feed that keeps the
 same episodes but rewrites their descriptions is still reported as a change.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -33,9 +34,9 @@ def _bv(*values: str) -> str:
             continue
         start = value.find("BV")
         while start != -1:
-            tail = value[start + 2:start + 12]
+            tail = value[start + 2 : start + 12]
             if len(tail) == 10 and tail.isalnum():
-                return value[start:start + 12]
+                return value[start : start + 12]
             start = value.find("BV", start + 1)
     return ""
 
@@ -131,8 +132,9 @@ def _report_feed(rel: Path, before: dict | None, after: dict | None) -> tuple[in
     after_items = after["items"] if after else {}
     added = [k for k in after_items if k not in before_items]
     removed = [k for k in before_items if k not in after_items]
-    changed = [k for k in after_items if k in before_items
-               and _changes(before_items[k], after_items[k])]
+    changed = [
+        k for k in after_items if k in before_items and _changes(before_items[k], after_items[k])
+    ]
 
     if added:
         print(f"  新增 {len(added)} 集")
@@ -146,8 +148,10 @@ def _report_feed(rel: Path, before: dict | None, after: dict | None) -> tuple[in
         print(f"  变更 {len(changed)} 集")
         for key in changed:
             fields = "、".join(_changes(before_items[key], after_items[key]))
-            print(f"  - [{after_items[key]['date'] or '日期未知'}] "
-                  f"{after_items[key]['title'] or key}（{key}）→ {fields}")
+            print(
+                f"  - [{after_items[key]['date'] or '日期未知'}] "
+                f"{after_items[key]['title'] or key}（{key}）→ {fields}"
+            )
     if not added and not removed and not changed:
         print("  无变化")
     print()

@@ -190,9 +190,9 @@ ChannelRef ──► CollectionFetcher（接口抽象）
 
 ```python
 AUDIO_FORMAT_FALLBACKS = (
-    "worstaudio/worst",                # ~66k
-    "worstaudio[abr>=70]/bestaudio",   # ~84k
-    "bestaudio/best",                  # ~147k
+    "worstaudio/worst",  # ~66k
+    "worstaudio[abr>=70]/bestaudio",  # ~84k
+    "bestaudio/best",  # ~147k
 )
 ```
 
