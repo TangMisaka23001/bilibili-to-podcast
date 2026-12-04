@@ -1,8 +1,6 @@
 import io
-import sys
 from pathlib import Path
 
-import pytest
 import yaml
 
 from bilibili_podcast.cli._config_cli import main

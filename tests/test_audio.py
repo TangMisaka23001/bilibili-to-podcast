@@ -8,7 +8,6 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 import requests
-import yt_dlp
 from yt_dlp.utils import DownloadError
 
 from bilibili_podcast.bilibili.channel import ChannelRef, ChannelType

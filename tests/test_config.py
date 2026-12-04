@@ -1,7 +1,5 @@
 import importlib
 
-import pytest
-
 
 def test_config_module_reads_env_over_yaml(monkeypatch, tmp_path):
     (tmp_path / "config.yaml").write_text(
