@@ -31,7 +31,6 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Union
 
 import yaml
 
@@ -88,7 +87,7 @@ def _check_storage(config: dict) -> dict:
     return config
 
 
-def load_yaml_config(config_path: Union[str, Path]) -> dict:
+def load_yaml_config(config_path: str | Path) -> dict:
     """只读 config.yaml，不要求 sources.json 存在。
 
     给只需要 storage / R2 段的入口用（如 b2p-size）：那些命令不关心合集
@@ -128,7 +127,7 @@ def _load_sources(sources_path: Path) -> tuple[list[str], list[str]]:
     return all_urls, new_urls
 
 
-def load_active_config(config_path: Union[str, Path]) -> dict:
+def load_active_config(config_path: str | Path) -> dict:
     config_path = Path(config_path)
     config = _check_storage(_read_yaml(config_path))
 

@@ -13,7 +13,7 @@ class Stage:
     本地后端下 ``path`` 就是真实目录、``put`` 是空操作，行为与改造前一致。
     """
 
-    def __init__(self, store: "Store", target: Any, local_dir: Path, cleanup: bool) -> None:
+    def __init__(self, store: Store, target: Any, local_dir: Path, cleanup: bool) -> None:
         self.store = store
         self.target = target
         self._dir = local_dir
@@ -38,7 +38,7 @@ class Stage:
         self.store.fetch_to(remote, local)
         return local
 
-    def __enter__(self) -> "Stage":
+    def __enter__(self) -> Stage:
         return self
 
     def __exit__(self, *exc_info: Any) -> None:

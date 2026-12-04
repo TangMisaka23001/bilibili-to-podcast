@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 
 from bilibili_api import video as video_api
@@ -35,7 +35,7 @@ logger = get_logger()
 PathLike = Path | StorePath
 
 
-class ChannelType(str, Enum):
+class ChannelType(StrEnum):
     SEASON = "season"
     SERIES = "series"
 

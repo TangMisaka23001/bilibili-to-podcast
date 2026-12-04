@@ -281,7 +281,7 @@ def _ytdlp_options(fmt: str, bv: str, work_dir: Path, cookie_file: str | None) -
     }
 
 
-def _download_audio_local(ref: "ChannelRef", bv: str, work_dir: Path) -> Path:
+def _download_audio_local(ref: ChannelRef, bv: str, work_dir: Path) -> Path:
     """Download and extract ``bv``'s audio into ``work_dir``; return the .m4a.
 
     ``work_dir`` is always a real local directory — yt-dlp and ffmpeg cannot
@@ -322,7 +322,7 @@ def _download_audio_local(ref: "ChannelRef", bv: str, work_dir: Path) -> Path:
     return _normalize_if_enabled(audio_path)
 
 
-def download_audio(ref: "ChannelRef", bv: str, video_dir: PathLike) -> None:
+def download_audio(ref: ChannelRef, bv: str, video_dir: PathLike) -> None:
     """Download ``bv``'s audio into ``video_dir``.
 
     本地后端：直接在 ``video_dir`` 里下载，行为与改造前完全一致。

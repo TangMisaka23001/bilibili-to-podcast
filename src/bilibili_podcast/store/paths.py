@@ -31,10 +31,10 @@ class StorePath:
         raise NotImplementedError
 
     @property
-    def parent(self) -> "StorePath":
+    def parent(self) -> StorePath:
         raise NotImplementedError
 
-    def __truediv__(self, other: str) -> "StorePath":
+    def __truediv__(self, other: str) -> StorePath:
         raise NotImplementedError
 
     # 业务代码会对 ``iterdir()`` 的结果排序（按 key / 文件名），本地
@@ -78,16 +78,16 @@ class StorePath:
     def mkdir(self, parents: bool = False, exist_ok: bool = False) -> None:
         raise NotImplementedError
 
-    def iterdir(self) -> list["StorePath"]:
+    def iterdir(self) -> list[StorePath]:
         raise NotImplementedError
 
-    def glob(self, pattern: str) -> list["StorePath"]:
+    def glob(self, pattern: str) -> list[StorePath]:
         raise NotImplementedError
 
     def unlink(self, missing_ok: bool = False) -> None:
         raise NotImplementedError
 
-    def with_suffix(self, suffix: str) -> "StorePath":
+    def with_suffix(self, suffix: str) -> StorePath:
         raise NotImplementedError
 
 
@@ -109,7 +109,7 @@ class S3Path(StorePath):
         return self.key.rsplit("/", 1)[-1] if "/" in self.key else self.key
 
     @property
-    def parent(self) -> "S3Path":
+    def parent(self) -> S3Path:
         if "/" not in self.key:
             return S3Path(self.store, "", is_dir=True)
         return S3Path(self.store, self.key.rsplit("/", 1)[0], is_dir=True)
@@ -126,7 +126,7 @@ class S3Path(StorePath):
         suffix = self.suffix
         return name[: -len(suffix)] if suffix else name
 
-    def __truediv__(self, other: str) -> "S3Path":
+    def __truediv__(self, other: str) -> S3Path:
         other = str(other)
         key = f"{self.key}/{other}" if self.key else other
         return S3Path(self.store, key)
@@ -212,7 +212,7 @@ class S3Path(StorePath):
             raise FileNotFoundError(self.key)
         self.store.delete(self.key)
 
-    def with_suffix(self, suffix: str) -> "S3Path":
+    def with_suffix(self, suffix: str) -> S3Path:
         name = self.name
         dot = name.rfind(".")
         base = name[:dot] if dot > 0 else name
