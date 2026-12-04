@@ -29,6 +29,7 @@ from bilibili_api import video as video_api
 from botocore.exceptions import ClientError
 
 from bilibili_podcast.bilibili.credential import load_credential
+from bilibili_podcast.bilibili.loudness import ffprobe_duration_cmd, parse_duration
 from bilibili_podcast.bilibili.retry import with_retry
 from bilibili_podcast.config import bilibili_link_prefix
 from bilibili_podcast.logger import get_logger
@@ -275,16 +276,17 @@ def _ffmetadata(summary: Summary, duration: float) -> str:
 
 
 def _audio_duration(path: Path) -> float:
-    """用 ffprobe 取音频时长（秒）；失败返回 0。"""
+    """用 ffprobe 取音频时长（秒）；失败返回 0。
+
+    命令行与解析复用 ``loudness`` 的公共实现，两处参数不会各改各的；实际执行
+    仍用本模块的 ``subprocess``（测试会替换它）。
+    """
     try:
         out = subprocess.run(
-            [
-                "ffprobe", "-v", "error", "-show_entries", "format=duration",
-                "-of", "csv=p=0", str(path),
-            ],
+            ffprobe_duration_cmd(path),
             capture_output=True, text=True, timeout=60, check=True,
         )
-        return float(out.stdout.strip() or 0)
+        return parse_duration(out.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
         return 0.0
 

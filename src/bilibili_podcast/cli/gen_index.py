@@ -320,11 +320,6 @@ def generate(
     logger.info(f"===> wrote {output} ({len(entries)} entries, banner={'yes' if banner else 'no'})")
 
 
-def _default_output(output_root: str | Path | S3Path) -> Root:
-    """Put index.html inside output/ so `b2p-sync` mirrors it to R2/OSS in the same run."""
-    return as_root(output_root) / "index.html"
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate the bucket's index.html from config")
     parser.add_argument("--config", default="config.yaml")

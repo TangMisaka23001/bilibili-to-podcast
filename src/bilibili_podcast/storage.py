@@ -379,37 +379,35 @@ def pull(
         key, size = item
         return key, _download_one(client, bucket_name, local_root, key, size)
 
+    def record_success(key: str, written: int) -> None:
+        nonlocal total_bytes
+        downloaded.append(key)
+        total_bytes += written
+        logger.info(f"===> downloaded {key}")
+
+    def record_failure(key: str, error: Exception) -> None:
+        logger.error(f"===> failed to download {key}: {error}")
+        failed.append(key)
+
     if workers <= 1 or len(to_download) <= 1:
         for item in to_download:
             try:
                 key, written = fetch(item)
             except Exception as e:
-                logger.error(f"===> failed to download {item[0]}: {e}")
-                failed.append(item[0])
+                record_failure(item[0], e)
             else:
-                downloaded.append(key)
-                total_bytes += written
-                logger.info(f"===> downloaded {key}")
-        return PullResult(
-            downloaded=sorted(downloaded),
-            skipped=sorted(to_skip),
-            failed=sorted(failed),
-            bytes_downloaded=total_bytes,
-        )
-
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(fetch, item): item for item in to_download}
-        for future in as_completed(futures):
-            key = futures[future][0]
-            try:
-                _, written = future.result()
-            except Exception as e:
-                logger.error(f"===> failed to download {key}: {e}")
-                failed.append(key)
-            else:
-                downloaded.append(key)
-                total_bytes += written
-                logger.info(f"===> downloaded {key}")
+                record_success(key, written)
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {pool.submit(fetch, item): item for item in to_download}
+            for future in as_completed(futures):
+                key = futures[future][0]
+                try:
+                    _, written = future.result()
+                except Exception as e:
+                    record_failure(key, e)
+                else:
+                    record_success(key, written)
 
     return PullResult(
         downloaded=sorted(downloaded),

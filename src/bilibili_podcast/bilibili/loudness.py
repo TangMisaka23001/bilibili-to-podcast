@@ -92,17 +92,32 @@ class LoudnessMeasurement:
         return ":".join(parts)
 
 
+def ffprobe_duration_cmd(path: Path) -> list[str]:
+    """构造「取媒体时长（秒）」的 ffprobe 命令行。
+
+    响度归一化（判断是否太短）与章节内嵌（计算章节终点）都要探测时长，两处
+    的参数必须保持一致，所以在这里只留一份；实际执行仍由调用方用自己的
+    ``subprocess.run`` 完成（各自的测试会替换该模块的 ``subprocess``）。
+    """
+    return [
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "csv=p=0", str(path),
+    ]
+
+
+def parse_duration(stdout: str) -> float:
+    """把 ffprobe 的 ``csv=p=0`` 输出解析成秒数；空输出记 0。"""
+    return float(stdout.strip() or 0)
+
+
 def _ffprobe_duration(path: Path) -> float:
     """Return the media duration in seconds; 0.0 when unknown."""
     try:
         out = subprocess.run(
-            [
-                "ffprobe", "-v", "error", "-show_entries", "format=duration",
-                "-of", "csv=p=0", str(path),
-            ],
+            ffprobe_duration_cmd(path),
             capture_output=True, text=True, timeout=60, check=True,
         )
-        return float(out.stdout.strip() or 0)
+        return parse_duration(out.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
         return 0.0
 
