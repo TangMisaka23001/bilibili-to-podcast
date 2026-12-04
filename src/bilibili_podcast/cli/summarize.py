@@ -67,7 +67,7 @@ def _summarize_one(video_dir: Any, *, force: bool, retry_days: int) -> bool | No
     except ResponseCodeException as e:
         logger.error(f"===> {video_dir.parent.name}/{video_dir.name}: {e}")
         return None
-    except Exception as e:  # noqa: BLE001 - 单视频失败不中断整轮
+    except Exception as e:  # 单视频失败不中断整轮
         logger.error(f"===> {video_dir.parent.name}/{video_dir.name}: {e}")
         return False
     if summary is None or not summary.available:

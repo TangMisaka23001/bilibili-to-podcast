@@ -101,7 +101,7 @@ def _prune_orphan_feeds(output_root: Any, sids_by_kind: dict[str, set[str]]) -> 
         for feed in orphans:
             try:
                 feed.unlink()
-            except Exception as e:  # noqa: BLE001 - 单个 feed 删不掉不该中断整轮
+            except Exception as e:  # 单个 feed 删不掉不该中断整轮
                 logger.warning(f"===> failed to prune feed {feed}: {e}")
                 continue
             removed[kind].append(feed.stem)
@@ -116,7 +116,7 @@ def _do_prune(output_root: Any, sids_by_kind: dict[str, set[str]]) -> dict[str, 
         for p in paths:
             try:
                 remove_tree(p)
-            except Exception as e:  # noqa: BLE001 - 单个目录删不掉不该中断整轮
+            except Exception as e:  # 单个目录删不掉不该中断整轮
                 logger.warning(f"===> failed to prune {p}: {e}")
                 continue
             # 合集没了，它的 feed 也失去了意义（里面的 episode 全部 404）。
@@ -127,7 +127,7 @@ def _do_prune(output_root: Any, sids_by_kind: dict[str, set[str]]) -> dict[str, 
                     if feed.exists():
                         feed.unlink()
                         logger.info(f"===> pruned stale feed {feed}")
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:  # 单个 stale feed 删不掉不该中断整轮
                     logger.warning(f"===> failed to prune feed {feed}: {e}")
         deleted[kind] = names
     return deleted
