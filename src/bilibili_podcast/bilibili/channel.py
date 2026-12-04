@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -52,7 +53,7 @@ class ChannelRef:
 _REQUIRED_VIDEO_FIELDS = ("bvid", "title", "pic")
 
 
-def _require_dict(value, what: str) -> dict:
+def _require_dict(value: object, what: str) -> dict:
     """Fail loudly on an unexpected API payload instead of a cryptic TypeError."""
     if not isinstance(value, dict):
         raise TypeError(f"unexpected {what} response: {type(value).__name__}")
@@ -264,7 +265,7 @@ def fetch_all(refs: list[ChannelRef], output_root: PathLike = Path("output")) ->
         _run_channel(ref, lambda r: fetch_one(r, output_root))
 
 
-def _run_channel(ref: ChannelRef, action) -> None:
+def _run_channel(ref: ChannelRef, action: Callable[[ChannelRef], None]) -> None:
     """Run one channel's fetch, keeping a failure local to that channel.
 
     B 站 API 会零星返回 -503 之类的临时错误；单个合集拉取失败不该让整轮

@@ -8,6 +8,7 @@ contract every other module in this package builds on.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from bilibili_podcast.config import bilibili_link_prefix
 
@@ -99,7 +100,7 @@ def public_chapters(
     return tuple(out)
 
 
-def _as_int(value) -> int:
+def _as_int(value: Any) -> int:
     try:
         return max(0, int(value))
     except (TypeError, ValueError):

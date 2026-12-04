@@ -49,7 +49,7 @@ def _as_bool(value: object, default: bool = True) -> bool:
     return default
 
 
-def _load_global_config():
+def _load_global_config() -> None:
     import sys
     from pathlib import Path
 
