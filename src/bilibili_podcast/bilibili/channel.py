@@ -196,17 +196,28 @@ def _fetch_video_into(
         logger.error(f"===> {log_prefix}failed {bv}: {e}")
 
 
-def fetch_one(ref: ChannelRef, output_root: PathLike) -> None:
-    channel_dir = _channel_dir(output_root, ref)
+def _prepare_channel(channel_dir: PathLike, ref: ChannelRef, log_label: str) -> list[dict]:
+    """Create ``channel_dir`` and refresh its meta + videos.json; return the listing.
+
+    Shared by :func:`fetch_one` (which downloads every video) and :func:`fetch_new`
+    (which downloads the top-N). The two differ in which directory they target and
+    in what they do with the listing afterwards, not in how they obtain it.
+    """
     channel_dir.mkdir(parents=True, exist_ok=True)
     _warn_if_no_credential()
 
     meta = fetch_channel_meta(ref)
     write_channel_meta(channel_dir, meta)
-    logger.info(f"===> wrote channel meta for {ref}")
+    logger.info(f"===> wrote {log_label} meta for {ref}")
 
     videos = fetch_videos(ref, meta)
     write_channel_videos(channel_dir, videos)
+    return videos
+
+
+def fetch_one(ref: ChannelRef, output_root: PathLike) -> None:
+    channel_dir = _channel_dir(output_root, ref)
+    videos = _prepare_channel(channel_dir, ref, "channel")
 
     for video in videos:
         _fetch_video_into(channel_dir, ref, video["bvid"])
@@ -220,15 +231,7 @@ def fetch_new(ref: ChannelRef, output_root: PathLike, top_n: int = 5) -> None:
     so the directory only ever holds the current top-N.
     """
     channel_dir = _new_dir(output_root, ref)
-    channel_dir.mkdir(parents=True, exist_ok=True)
-    _warn_if_no_credential()
-
-    meta = fetch_channel_meta(ref)
-    write_channel_meta(channel_dir, meta)
-    logger.info(f"===> wrote new-channel meta for {ref}")
-
-    videos = fetch_videos(ref, meta)
-    write_channel_videos(channel_dir, videos)
+    videos = _prepare_channel(channel_dir, ref, "new-channel")
 
     sorted_videos = sorted(videos, key=lambda v: v.get("pubdate", 0), reverse=True)
     top_bvs = {v["bvid"] for v in sorted_videos[:top_n]}
