@@ -7,6 +7,8 @@ in exactly one place. Only idempotent GET-style calls should be wrapped.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from bilibili_api.exceptions import NetworkException, ResponseCodeException
 
@@ -31,13 +33,25 @@ def is_retryable(exc: Exception) -> bool:
 
 
 async def with_retry(
-    call,
+    call: Callable[..., Awaitable[Any]],
     *,
     attempts: int = RETRY_ATTEMPTS,
     base_delay: float = RETRY_BASE_DELAY,
-    sleep=asyncio.sleep,
-):
-    """Await ``call()``, retrying risk-control errors with exponential backoff."""
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> Any:
+    """Await ``call()``, retrying risk-control errors with exponential backoff.
+
+    ``call`` is always invoked with no arguments, so ``Callable[[], ...]`` would be
+    the precise type. It is written as ``Callable[..., ...]`` because the one caller
+    that paginates passes a lambda with a default argument (``lambda pn=pn: ...``),
+    which mypy refuses to infer against an empty parameter list
+    ("Cannot infer type of lambda"). Widening the parameter list keeps every call
+    site type-checked without weakening the awaited-return contract.
+
+    The return type is ``Any`` rather than a TypeVar: ``call``'s result is handed
+    straight to callers that re-validate it (see ``channel._require_dict``), so a
+    TypeVar would promise more than this function checks.
+    """
     for attempt in range(attempts):
         try:
             return await call()
