@@ -4,6 +4,7 @@
 description 与 ``<podcast:chapters>``。B站未生成总结的视频会被标记并跳过，
 间隔 ``--retry-days`` 天后再试。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -98,9 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     video_dirs = _video_dirs(root)
     available = 0
     for index, video_dir in enumerate(video_dirs):
-        obtained = _summarize_one(
-            video_dir, force=args.force, retry_days=args.retry_days
-        )
+        obtained = _summarize_one(video_dir, force=args.force, retry_days=args.retry_days)
         if obtained is None:
             return 1
         available += obtained

@@ -1,4 +1,5 @@
 """Tests for sync() force_prefixes behavior."""
+
 from __future__ import annotations
 
 from pathlib import Path

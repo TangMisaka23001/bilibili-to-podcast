@@ -26,6 +26,7 @@ Two sections matter for the storage backend and are passed through verbatim:
       ENDPOINT_URL: ...
       BUCKET_NAME: ...
 """
+
 from __future__ import annotations
 
 import argparse
@@ -119,9 +120,7 @@ def _load_sources(sources_path: Path) -> tuple[list[str], list[str]]:
     for key, target in (("all", all_urls), ("new", new_urls)):
         value = data.get(key, [])
         if not isinstance(value, list):
-            raise ConfigError(
-                f"sources file '{key}' must be an array: {sources_path}"
-            )
+            raise ConfigError(f"sources file '{key}' must be an array: {sources_path}")
         target.extend(value)
 
     return all_urls, new_urls

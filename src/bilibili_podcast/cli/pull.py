@@ -7,6 +7,7 @@ without re-downloading every audio file from Bilibili — the bucket already
 holds the ``complete`` markers that tell the fetch pipeline to skip what it
 has.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,8 +26,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="PREFIX",
         help=(
-            "Only pull keys starting with this prefix; repeatable. "
-            "Defaults to the whole bucket."
+            "Only pull keys starting with this prefix; repeatable. Defaults to the whole bucket."
         ),
     )
     parser.add_argument(

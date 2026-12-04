@@ -1,4 +1,5 @@
 """存储抽象层的内部辅助函数：glob 匹配、404 判定、对象元数据推导。"""
+
 from __future__ import annotations
 
 import fnmatch

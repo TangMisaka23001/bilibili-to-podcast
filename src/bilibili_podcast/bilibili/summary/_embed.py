@@ -60,7 +60,10 @@ def _audio_duration(path: Path) -> float:
     try:
         out = subprocess.run(
             ffprobe_duration_cmd(path),
-            capture_output=True, text=True, timeout=60, check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
         )
         return parse_duration(out.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -85,10 +88,23 @@ def _embed_chapters_local(audio: Path, summary: Summary, bv: str) -> bool:
         try:
             subprocess.run(
                 [
-                    "ffmpeg", "-y", "-loglevel", "error",
-                    "-i", str(audio), "-i", str(meta_path),
-                    "-map", "0", "-map_metadata", "1", "-map_chapters", "1",
-                    "-c", "copy", str(out_tmp),
+                    "ffmpeg",
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(audio),
+                    "-i",
+                    str(meta_path),
+                    "-map",
+                    "0",
+                    "-map_metadata",
+                    "1",
+                    "-map_chapters",
+                    "1",
+                    "-c",
+                    "copy",
+                    str(out_tmp),
                 ],
                 check=True,
                 timeout=600,

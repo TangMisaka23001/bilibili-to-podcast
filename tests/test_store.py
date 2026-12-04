@@ -2,6 +2,7 @@
 
 远端后端用 moto 模拟 S3；本地后端直接用 tmp_path。
 """
+
 from __future__ import annotations
 
 import json
@@ -431,7 +432,7 @@ def test_stage_put_file_sets_content_type(s3_store, s3_client):
 def test_s3_store_with_prefix_uses_prefixed_keys(s3_store, s3_client):
     store = S3Store(BUCKET, s3_client, prefix="podcast")
     (store.root() / "index.html").write_text("<html/>")
-    assert (s3_client.head_object(Bucket=BUCKET, Key="podcast/index.html")["ContentLength"] == 7)
+    assert s3_client.head_object(Bucket=BUCKET, Key="podcast/index.html")["ContentLength"] == 7
     assert store.list_objects("") == {"index.html": 7}
 
 

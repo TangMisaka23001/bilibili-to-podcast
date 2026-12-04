@@ -118,15 +118,15 @@ def normalize(raw: dict, *, fetched_at: str) -> Summary:
             continue
         title = (part.get("title") or "").strip()
         items = tuple(
-            OutlineItem(start=_as_int(item.get("timestamp")), text=(item.get("content") or "").strip())
+            OutlineItem(
+                start=_as_int(item.get("timestamp")), text=(item.get("content") or "").strip()
+            )
             for item in (part.get("part_outline") or [])
             if isinstance(item, dict) and (item.get("content") or "").strip()
         )
         if not title and not items:
             continue
-        chapters.append(
-            Chapter(start=_as_int(part.get("timestamp")), title=title, items=items)
-        )
+        chapters.append(Chapter(start=_as_int(part.get("timestamp")), title=title, items=items))
     chapters.sort(key=lambda chapter: chapter.start)
 
     if not text and not chapters:

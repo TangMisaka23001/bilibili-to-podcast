@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.bilibili.channel."""
+
 from __future__ import annotations
 
 import asyncio
@@ -28,23 +29,28 @@ SERIES_REF = ChannelRef(type=ChannelType.SERIES, uid="2", sid="20")
 
 # --- pure helpers ---
 
+
 def test_api_type_maps_season_to_season_enum():
     from bilibili_api.channel_series import ChannelSeriesType
+
     assert _api_type(ChannelType.SEASON) is ChannelSeriesType.SEASON
 
 
 def test_api_type_maps_series_to_series_enum():
     from bilibili_api.channel_series import ChannelSeriesType
+
     assert _api_type(ChannelType.SERIES) is ChannelSeriesType.SERIES
 
 
 def test_order_default_for_season():
     from bilibili_api.channel_series import ChannelOrder
+
     assert _order(ChannelType.SEASON) is ChannelOrder.DEFAULT
 
 
 def test_order_change_for_series():
     from bilibili_api.channel_series import ChannelOrder
+
     assert _order(ChannelType.SERIES) is ChannelOrder.CHANGE
 
 
@@ -60,6 +66,7 @@ def test_channel_dir_series():
 
 # --- fetch_all delegates to fetch_one ---
 
+
 def test_fetch_all_calls_fetch_one_for_each_ref(tmp_path: Path):
     refs = [SEASON_REF, SERIES_REF]
     with patch("bilibili_podcast.bilibili.channel.fetch_one") as mock_fetch:
@@ -72,6 +79,7 @@ def test_fetch_all_calls_fetch_one_for_each_ref(tmp_path: Path):
 
 # --- fetch_one: happy path (season) ---
 
+
 def test_fetch_one_creates_channel_dir_and_writes_meta(tmp_path: Path):
     fake_meta = {"id": 10, "mid": 1, "title": "test", "cover": "c", "upper": {"name": "u"}}
     fake_video = {"bvid": "BV1xx"}
@@ -79,7 +87,10 @@ def test_fetch_one_creates_channel_dir_and_writes_meta(tmp_path: Path):
     with (
         patch("bilibili_podcast.bilibili.channel.fetch_channel_meta", return_value=fake_meta),
         patch("bilibili_podcast.bilibili.channel.fetch_videos", return_value=[fake_video]),
-        patch("bilibili_podcast.bilibili.channel.fetch_video_info", return_value={"bvid": "BV1xx", "title": "t", "pic": "p.jpg", "desc": "d"}),
+        patch(
+            "bilibili_podcast.bilibili.channel.fetch_video_info",
+            return_value={"bvid": "BV1xx", "title": "t", "pic": "p.jpg", "desc": "d"},
+        ),
         patch("bilibili_podcast.bilibili.channel.download_audio"),
         patch("bilibili_podcast.bilibili.channel.download_picture"),
         patch("bilibili_podcast.bilibili.channel.write_channel_meta") as wcm,
@@ -101,9 +112,13 @@ def test_fetch_one_creates_channel_dir_and_writes_meta(tmp_path: Path):
 
 # --- fetch_one: skips completed videos ---
 
+
 def test_fetch_one_skips_completed_bv(tmp_path: Path):
     with (
-        patch("bilibili_podcast.bilibili.channel.fetch_channel_meta", return_value={"id": 10, "mid": 1, "title": "t", "cover": "c", "upper": {"name": "u"}}),
+        patch(
+            "bilibili_podcast.bilibili.channel.fetch_channel_meta",
+            return_value={"id": 10, "mid": 1, "title": "t", "cover": "c", "upper": {"name": "u"}},
+        ),
         patch("bilibili_podcast.bilibili.channel.fetch_videos", return_value=[{"bvid": "BVdone"}]),
         patch("bilibili_podcast.bilibili.channel.has_video_complete", return_value=True),
         patch("bilibili_podcast.bilibili.channel.fetch_video_info") as fake_info,
@@ -117,13 +132,23 @@ def test_fetch_one_skips_completed_bv(tmp_path: Path):
 
 # --- fetch_one: per-video error skips the BV but continues ---
 
+
 def test_fetch_one_continues_after_video_error(tmp_path: Path):
     videos = [{"bvid": "BV1"}, {"bvid": "BV2"}]
     with (
-        patch("bilibili_podcast.bilibili.channel.fetch_channel_meta", return_value={"id": 10, "mid": 1, "title": "t", "cover": "c", "upper": {"name": "u"}}),
+        patch(
+            "bilibili_podcast.bilibili.channel.fetch_channel_meta",
+            return_value={"id": 10, "mid": 1, "title": "t", "cover": "c", "upper": {"name": "u"}},
+        ),
         patch("bilibili_podcast.bilibili.channel.fetch_videos", return_value=videos),
         patch("bilibili_podcast.bilibili.channel.has_video_complete", return_value=False),
-        patch("bilibili_podcast.bilibili.channel.fetch_video_info", side_effect=[RuntimeError("boom"), {"bvid": "BV2", "title": "t2", "pic": "p2.jpg", "desc": ""}]),
+        patch(
+            "bilibili_podcast.bilibili.channel.fetch_video_info",
+            side_effect=[
+                RuntimeError("boom"),
+                {"bvid": "BV2", "title": "t2", "pic": "p2.jpg", "desc": ""},
+            ],
+        ),
         patch("bilibili_podcast.bilibili.channel.download_audio"),
         patch("bilibili_podcast.bilibili.channel.download_picture"),
         patch("bilibili_podcast.bilibili.channel.write_video_complete") as wvc,
@@ -136,6 +161,7 @@ def test_fetch_one_continues_after_video_error(tmp_path: Path):
 
 # --- fetch_one: writes complete only after audio + picture ---
 
+
 def test_fetch_one_writes_complete_after_downloads(tmp_path: Path):
     parent = MagicMock()
     parent.attach_mock(MagicMock(), "download_audio")
@@ -143,13 +169,21 @@ def test_fetch_one_writes_complete_after_downloads(tmp_path: Path):
     parent.attach_mock(MagicMock(), "write_video_complete")
 
     with (
-        patch("bilibili_podcast.bilibili.channel.fetch_channel_meta", return_value={"id": 10, "mid": 1, "title": "t", "cover": "c", "upper": {"name": "u"}}),
+        patch(
+            "bilibili_podcast.bilibili.channel.fetch_channel_meta",
+            return_value={"id": 10, "mid": 1, "title": "t", "cover": "c", "upper": {"name": "u"}},
+        ),
         patch("bilibili_podcast.bilibili.channel.fetch_videos", return_value=[{"bvid": "BV1"}]),
         patch("bilibili_podcast.bilibili.channel.has_video_complete", return_value=False),
-        patch("bilibili_podcast.bilibili.channel.fetch_video_info", return_value={"bvid": "BV1", "title": "t", "pic": "p.jpg", "desc": ""}),
+        patch(
+            "bilibili_podcast.bilibili.channel.fetch_video_info",
+            return_value={"bvid": "BV1", "title": "t", "pic": "p.jpg", "desc": ""},
+        ),
         patch("bilibili_podcast.bilibili.channel.download_audio", parent.download_audio),
         patch("bilibili_podcast.bilibili.channel.download_picture", parent.download_picture),
-        patch("bilibili_podcast.bilibili.channel.write_video_complete", parent.write_video_complete),
+        patch(
+            "bilibili_podcast.bilibili.channel.write_video_complete", parent.write_video_complete
+        ),
     ):
         fetch_one(SEASON_REF, tmp_path)
 
@@ -164,11 +198,13 @@ def test_fetch_one_writes_complete_after_downloads(tmp_path: Path):
 
 # --- fetch_video_info_with_fallback ---
 
+
 def test_fetch_video_info_with_fallback_returns_api_result_when_api_succeeds(tmp_path: Path):
     """When the Bilibili API call succeeds, fall back to channel_dir is not used."""
     api_info = {"bvid": "BV1", "title": "from-api", "pic": "p.jpg", "desc": ""}
     # Even if a stale videos.json exists with a different title, the API result wins.
     import json
+
     (tmp_path / "videos.json").write_text(
         json.dumps([{"bvid": "BV1", "title": "from-cache", "pic": "c.jpg"}])
     )
@@ -183,6 +219,7 @@ def test_fetch_video_info_with_fallback_returns_api_result_when_api_succeeds(tmp
 def test_fetch_video_info_with_fallback_uses_videos_json_when_api_raises(tmp_path: Path):
     """When the API raises, return the videos.json record matching the bvid."""
     import json
+
     record = {
         "bvid": "BV1",
         "aid": 123,
@@ -207,6 +244,7 @@ def test_fetch_video_info_with_fallback_uses_videos_json_when_api_raises(tmp_pat
 def test_fetch_video_info_with_fallback_raises_when_no_videos_json_record(tmp_path: Path):
     """If the API fails AND the bvid is not in videos.json, re-raise the API error."""
     import json
+
     (tmp_path / "videos.json").write_text(json.dumps([{"bvid": "BVother"}]))
 
     with (
@@ -222,9 +260,8 @@ def test_fetch_video_info_with_fallback_raises_when_no_videos_json_record(tmp_pa
 def test_fetch_video_info_with_fallback_rejects_incomplete_cache(tmp_path: Path):
     """A cached record without `pic` cannot stand in for a detail; re-raise."""
     import json
-    (tmp_path / "videos.json").write_text(
-        json.dumps([{"bvid": "BV1", "title": "cached-title"}])
-    )
+
+    (tmp_path / "videos.json").write_text(json.dumps([{"bvid": "BV1", "title": "cached-title"}]))
 
     with (
         patch(
@@ -237,6 +274,7 @@ def test_fetch_video_info_with_fallback_rejects_incomplete_cache(tmp_path: Path)
 
 
 # --- credential injection ---
+
 
 def test_fetch_channel_meta_passes_credential():
     sentinel = object()
@@ -290,6 +328,7 @@ def test_fetch_video_info_passes_credential_and_drops_ugc_season():
 
 
 # --- risk-control retry ---
+
 
 def _run(coro):
     return asyncio.run(coro)

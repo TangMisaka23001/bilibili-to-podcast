@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.storage: content-aware uploads and metadata."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -160,6 +161,7 @@ def test_force_suffix_uploads_even_when_content_identical(s3, tmp_path: Path):
 
 # --- 中间产物不上传 ---
 
+
 def test_sync_skips_intermediate_download_files(s3, tmp_path: Path):
     """.part/.ytdl/.m4s 是下载中间物，不该进桶。"""
     _write(tmp_path, "a/BV1.m4a", b"audio")
@@ -170,10 +172,7 @@ def test_sync_skips_intermediate_download_files(s3, tmp_path: Path):
     result = sync(str(tmp_path), "bucket", s3)
 
     assert result.uploaded == ["a/BV1.m4a"]
-    keys = [
-        obj["Key"]
-        for obj in s3.list_objects_v2(Bucket="bucket").get("Contents", [])
-    ]
+    keys = [obj["Key"] for obj in s3.list_objects_v2(Bucket="bucket").get("Contents", [])]
     assert keys == ["a/BV1.m4a"]
 
 

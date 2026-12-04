@@ -4,6 +4,7 @@
 prune → fetch → summarize → rss → gen-index → sync 在 ``--backend s3`` 下
 都把结果写进桶里，且每个阶段都不依赖本地目录。
 """
+
 from __future__ import annotations
 
 import json
@@ -187,14 +188,8 @@ def test_rss_generated_into_bucket(config_file, aws_bucket):
     keys = _keys(aws_bucket)
     assert "rss/season/598034.xml" in keys
 
-    body = (
-        aws_bucket.get_object(Bucket=BUCKET, Key="rss/season/598034.xml")["Body"]
-        .read()
-        .decode()
-    )
-    assert (
-        "https://podcast.example.com/bilibili-season/598034/BV1aa/BV1aa.m4a" in body
-    )
+    body = aws_bucket.get_object(Bucket=BUCKET, Key="rss/season/598034.xml")["Body"].read().decode()
+    assert "https://podcast.example.com/bilibili-season/598034/BV1aa/BV1aa.m4a" in body
 
 
 def test_gen_index_written_into_bucket(config_file, aws_bucket):

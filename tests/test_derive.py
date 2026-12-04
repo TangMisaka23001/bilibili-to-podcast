@@ -32,16 +32,21 @@ def test_parse_sources_empty_list_returns_empty():
 
 
 def test_to_legacy_config_partitions_by_type():
-    sources = parse_sources([
-        "https://space.bilibili.com/1/lists/10?type=season",
-        "https://space.bilibili.com/2/lists/20?type=series",
-        "https://space.bilibili.com/3/lists/30?type=season",
-    ])
+    sources = parse_sources(
+        [
+            "https://space.bilibili.com/1/lists/10?type=season",
+            "https://space.bilibili.com/2/lists/20?type=series",
+            "https://space.bilibili.com/3/lists/30?type=season",
+        ]
+    )
 
     legacy = to_legacy_config(sources)
 
     assert legacy == {
-        "season": [{"uid": "1", "sid": "10", "type": "season"}, {"uid": "3", "sid": "30", "type": "season"}],
+        "season": [
+            {"uid": "1", "sid": "10", "type": "season"},
+            {"uid": "3", "sid": "30", "type": "season"},
+        ],
         "series": [{"uid": "2", "sid": "20", "type": "series"}],
     }
 

@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.cli.prune — main() and _scan paths."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -27,10 +28,13 @@ def test_scan_empty_dir(tmp_path: Path):
 
 def test_main_dry_run_prints_and_does_not_delete(tmp_path: Path, monkeypatch):
     (tmp_path / "bilibili-season" / "999").mkdir(parents=True)
-    monkeypatch.setattr("bilibili_podcast.cli.prune.load_active_config", lambda p: {
-        "season": [{"uid": "1", "sid": "10", "type": "season"}],
-        "series": [],
-    })
+    monkeypatch.setattr(
+        "bilibili_podcast.cli.prune.load_active_config",
+        lambda p: {
+            "season": [{"uid": "1", "sid": "10", "type": "season"}],
+            "series": [],
+        },
+    )
 
     with patch("builtins.print") as mock_print:
         exit_code = main(["--config", "dummy.yaml", "--output-root", str(tmp_path), "--dry-run"])
@@ -42,8 +46,9 @@ def test_main_dry_run_prints_and_does_not_delete(tmp_path: Path, monkeypatch):
 
 
 def test_main_with_config_error_returns_1(monkeypatch):
-    monkeypatch.setattr("bilibili_podcast.cli.prune.load_active_config",
-                        MagicMock(side_effect=ConfigError("bad")))
+    monkeypatch.setattr(
+        "bilibili_podcast.cli.prune.load_active_config", MagicMock(side_effect=ConfigError("bad"))
+    )
 
     with patch("builtins.print"):
         exit_code = main(["--config", "dummy.yaml"])
@@ -54,10 +59,13 @@ def test_main_with_config_error_returns_1(monkeypatch):
 def test_main_prunes_and_prints(tmp_path: Path, monkeypatch):
     (tmp_path / "bilibili-season" / "10").mkdir(parents=True)
     (tmp_path / "bilibili-season" / "999").mkdir(parents=True)
-    monkeypatch.setattr("bilibili_podcast.cli.prune.load_active_config", lambda p: {
-        "season": [{"uid": "1", "sid": "10", "type": "season"}],
-        "series": [],
-    })
+    monkeypatch.setattr(
+        "bilibili_podcast.cli.prune.load_active_config",
+        lambda p: {
+            "season": [{"uid": "1", "sid": "10", "type": "season"}],
+            "series": [],
+        },
+    )
 
     with patch("builtins.print"):
         exit_code = main(["--config", "dummy.yaml", "--output-root", str(tmp_path)])

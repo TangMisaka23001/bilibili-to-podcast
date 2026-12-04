@@ -5,6 +5,7 @@ network problem or a bug in our own code.  The weekly cron job acts on that
 verdict, so the classification needs to be pinned down by tests rather than by
 eyeballing logs.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -165,7 +166,10 @@ def test_verdict_is_dependency_when_only_ffmpeg_is_missing():
 def test_verdict_is_ok_for_a_healthy_round():
     buckets = weekly_run._classify(_failed_log(LOG_OK))
     ok, verdict = weekly_run._verdict(
-        0, {}, buckets, weekly_run._task_failures(LOG_OK),
+        0,
+        {},
+        buckets,
+        weekly_run._task_failures(LOG_OK),
         weekly_run._dependency_issues(LOG_OK),
     )
     assert ok is True
@@ -176,9 +180,7 @@ def test_verdict_prefers_code_over_dependency():
     buckets = weekly_run._classify(_failed_log(LOG_CODE))
     failures = weekly_run._task_failures(LOG_CODE)
     dependencies = weekly_run._dependency_issues(LOG_CODE)
-    _ok, verdict = weekly_run._verdict(
-        1, {"b2p-rss": 1}, buckets, failures, dependencies
-    )
+    _ok, verdict = weekly_run._verdict(1, {"b2p-rss": 1}, buckets, failures, dependencies)
     assert verdict == "code"
 
 
@@ -200,11 +202,7 @@ def test_snapshot_remote_pulls_the_feed_tree_from_object_storage(tmp_path):
 
     class FakeStore:
         def list_objects(self, prefix=""):
-            return {
-                key: len(data)
-                for key, data in bucket.items()
-                if key.startswith(prefix)
-            }
+            return {key: len(data) for key, data in bucket.items() if key.startswith(prefix)}
 
         def get_bytes(self, key):
             return bucket[key]
@@ -237,16 +235,14 @@ def _feed(path: Path, items: list[tuple[str, str, int]]) -> None:
     for bv, title, length in items:
         body.append(
             f"<item><title>{title}</title>"
-            f"<enclosure url=\"https://p.example.com/bilibili-season/1/{bv}/{bv}.m4a\" "
-            f"length=\"{length}\" type=\"audio/mp4\"/>"
+            f'<enclosure url="https://p.example.com/bilibili-season/1/{bv}/{bv}.m4a" '
+            f'length="{length}" type="audio/mp4"/>'
             f"<description>desc</description></item>"
         )
     path.write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<rss version="2.0"><channel>'
-        "<title>feed</title>"
-        + "".join(body)
-        + "</channel></rss>",
+        "<title>feed</title>" + "".join(body) + "</channel></rss>",
         encoding="utf-8",
     )
 
@@ -254,8 +250,13 @@ def _feed(path: Path, items: list[tuple[str, str, int]]) -> None:
 def test_rss_diff_reports_added_removed_and_changed(tmp_path, capsys):
     before = tmp_path / "before"
     after = tmp_path / "after"
-    _feed(before / "season" / "1.xml", [("BV1abcdefghj", "旧标题", 100), ("BV2abcdefghj", "留下", 200)])
-    _feed(after / "season" / "1.xml", [("BV1abcdefghj", "新标题", 100), ("BV3abcdefghj", "新增", 300)])
+    _feed(
+        before / "season" / "1.xml",
+        [("BV1abcdefghj", "旧标题", 100), ("BV2abcdefghj", "留下", 200)],
+    )
+    _feed(
+        after / "season" / "1.xml", [("BV1abcdefghj", "新标题", 100), ("BV3abcdefghj", "新增", 300)]
+    )
 
     rss_diff.main(["rss_diff.py", str(before), str(after)])
     out = capsys.readouterr().out

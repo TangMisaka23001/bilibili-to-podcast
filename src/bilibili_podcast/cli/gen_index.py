@@ -49,9 +49,7 @@ def _fetch_meta(sid: str, uid: str, kind: str) -> dict:
     return asyncio.run(cs.get_meta())
 
 
-def _load_latest(
-    sid: str, kind: str, output_root: Root = Path("output")
-) -> tuple[str, str, str]:
+def _load_latest(sid: str, kind: str, output_root: Root = Path("output")) -> tuple[str, str, str]:
     """Read the newest video's title + ISO date + cover URL from videos.json.
 
     Returns ("", "", "") when the file is missing (e.g. fetch hasn't run for this sid).
@@ -67,11 +65,7 @@ def _load_latest(
         return "", "", ""
     newest = max(videos, key=lambda v: v.get("pubdate", 0))
     pubdate = newest.get("pubdate", 0)
-    date_str = (
-        datetime.fromtimestamp(pubdate, tz=UTC).strftime("%Y-%m-%d")
-        if pubdate
-        else ""
-    )
+    date_str = datetime.fromtimestamp(pubdate, tz=UTC).strftime("%Y-%m-%d") if pubdate else ""
     return newest.get("title", ""), date_str, newest.get("pic", "")
 
 
@@ -101,11 +95,7 @@ def _load_new_global_latest(output_root: Root = Path("output")) -> tuple[str, st
     if not best:
         return "", "", ""
     pubdate, newest = best
-    date_str = (
-        datetime.fromtimestamp(pubdate, tz=UTC).strftime("%Y-%m-%d")
-        if pubdate
-        else ""
-    )
+    date_str = datetime.fromtimestamp(pubdate, tz=UTC).strftime("%Y-%m-%d") if pubdate else ""
     return newest.get("title", ""), date_str, newest.get("pic", "")
 
 
@@ -184,7 +174,6 @@ _CSS = """\
 """
 
 
-
 _JS = r"""function copyRSS(url, btn) {
   navigator.clipboard.writeText(url).then(() => {
     btn.textContent = '\u2714 已复制';
@@ -205,7 +194,7 @@ def _banner_html(prefix: str, new_refs: list[dict], latest_pic: str = "") -> str
     cover_html = (
         f'<div class="card-cover" onclick="window.open(\'{link}\')">'
         f'<img src="{_proxy_cover(latest_pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">'
-        f'</div>'
+        f"</div>"
         if latest_pic
         else ""
     )
@@ -222,24 +211,42 @@ def _banner_html(prefix: str, new_refs: list[dict], latest_pic: str = "") -> str
 
 
 def _html(entry_list: list[_Entry], banner_html: str = "") -> str:
-    cards = banner_html + ("\n" if banner_html and entry_list else "") + "\n".join(
-        f"""<div class="card">
-<div class="card-cover" onclick="window.open('{e.link}')">{'<img src="' + _proxy_cover(e.cover) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' if e.cover else '<svg class="placeholder" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-6l5 3-5 3z"/></svg>'}</div>
+    cards = (
+        banner_html
+        + ("\n" if banner_html and entry_list else "")
+        + "\n".join(
+            f"""<div class="card">
+<div class="card-cover" onclick="window.open('{e.link}')">{
+                '<img src="'
+                + _proxy_cover(e.cover)
+                + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
+                if e.cover
+                else '<svg class="placeholder" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-6l5 3-5 3z"/></svg>'
+            }</div>
 <div class="card-body">
 <h2>{e.title}</h2>
 <div class="author">{e.author}</div>
 <div class="bottom">
-<span class="tag {'season' if e.kind == 'season' else 'series'}">{'合集' if e.kind == 'season' else '系列'}</span>
+<span class="tag {"season" if e.kind == "season" else "series"}">{
+                "合集" if e.kind == "season" else "系列"
+            }</span>
 <button class="copy-btn" onclick="copyRSS('{e.link}',this)">复制链接</button>
 </div>
-{('<div class="latest">' +
-  '<div class="latest-label">最新一集</div>' +
-  f'<div class="latest-title">{e.latest_title}</div>' +
-  f'<div class="latest-date">{e.latest_date}</div>' +
-  '</div>') if e.latest_title else ''}
+{
+                (
+                    '<div class="latest">'
+                    + '<div class="latest-label">最新一集</div>'
+                    + f'<div class="latest-title">{e.latest_title}</div>'
+                    + f'<div class="latest-date">{e.latest_date}</div>'
+                    + "</div>"
+                )
+                if e.latest_title
+                else ""
+            }
 </div>
 </div>"""
-        for e in entry_list
+            for e in entry_list
+        )
     )
 
     return f"""<!DOCTYPE html>
@@ -323,11 +330,15 @@ def generate(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate the bucket's index.html from config")
     parser.add_argument("--config", default="config.yaml")
-    parser.add_argument("--output-root", default="output",
-                        help="Root for reading bilibili-{season|series}/{sid}/videos.json "
-                             "and the default home of the generated index.html")
-    parser.add_argument("--output", default=None,
-                        help="HTML output path (default: <output-root>/index.html)")
+    parser.add_argument(
+        "--output-root",
+        default="output",
+        help="Root for reading bilibili-{season|series}/{sid}/videos.json "
+        "and the default home of the generated index.html",
+    )
+    parser.add_argument(
+        "--output", default=None, help="HTML output path (default: <output-root>/index.html)"
+    )
     add_backend_argument(parser)
     args = parser.parse_args(argv)
     config = load_active_config(args.config)

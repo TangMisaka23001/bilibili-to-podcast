@@ -1,4 +1,5 @@
 """Channel (Season/Series) handling: meta fetch, video listing, dispatch."""
+
 from __future__ import annotations
 
 import asyncio
@@ -85,19 +86,11 @@ def _make_series(ref: ChannelRef) -> ChannelSeries:
 
 
 def _api_type(t: ChannelType) -> ChannelSeriesType:
-    return (
-        ChannelSeriesType.SEASON
-        if t == ChannelType.SEASON
-        else ChannelSeriesType.SERIES
-    )
+    return ChannelSeriesType.SEASON if t == ChannelType.SEASON else ChannelSeriesType.SERIES
 
 
 def _order(t: ChannelType) -> ChannelOrder:
-    return (
-        ChannelOrder.DEFAULT
-        if t == ChannelType.SEASON
-        else ChannelOrder.CHANGE
-    )
+    return ChannelOrder.DEFAULT if t == ChannelType.SEASON else ChannelOrder.CHANGE
 
 
 def _channel_dir(output_root: PathLike, ref: ChannelRef) -> PathLike:
@@ -120,9 +113,7 @@ async def _fetch_videos_async(ref: ChannelRef, meta: dict) -> list[dict]:
     total_key = "media_count" if ref.type == ChannelType.SEASON else "total"
     while True:
         page = _require_dict(
-            await _with_retry(
-                lambda pn=pn: series.get_videos(sort=_order(ref.type), pn=pn)
-            ),
+            await _with_retry(lambda pn=pn: series.get_videos(sort=_order(ref.type), pn=pn)),
             "video page",
         )
         archives += page.get("archives") or []
@@ -185,7 +176,9 @@ def fetch_video_info_with_fallback(bv: str, channel_dir: PathLike) -> dict:
         return cached
 
 
-def _fetch_video_into(channel_dir: PathLike, ref: ChannelRef, bv: str, log_prefix: str = "") -> None:
+def _fetch_video_into(
+    channel_dir: PathLike, ref: ChannelRef, bv: str, log_prefix: str = ""
+) -> None:
     """Fetch one BV into ``channel_dir``; a failure skips the BV, never the run."""
     if has_video_complete(channel_dir, bv):
         logger.info(f"===> {log_prefix}{bv} complete, skipping")

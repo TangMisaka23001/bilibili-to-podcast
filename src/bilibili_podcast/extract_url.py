@@ -26,9 +26,7 @@ def _extract_type(query: str, url: str) -> Literal["season", "series"]:
         raise ValueError(f"missing required ?type= in URL: {url}")
     type_ = type_values[0]
     if type_ not in _VALID_TYPES:
-        raise ValueError(
-            f"invalid type '{type_}' in URL (must be one of {_VALID_TYPES}): {url}"
-        )
+        raise ValueError(f"invalid type '{type_}' in URL (must be one of {_VALID_TYPES}): {url}")
     return cast(Literal["season", "series"], type_)
 
 
@@ -60,6 +58,10 @@ def parse_sources(urls: list[str]) -> list[ChannelSource]:
 
 def to_legacy_config(sources: list[ChannelSource]) -> dict:
     return {
-        "season": [{"uid": s.uid, "sid": s.sid, "type": s.type} for s in sources if s.type == "season"],
-        "series": [{"uid": s.uid, "sid": s.sid, "type": s.type} for s in sources if s.type == "series"],
+        "season": [
+            {"uid": s.uid, "sid": s.sid, "type": s.type} for s in sources if s.type == "season"
+        ],
+        "series": [
+            {"uid": s.uid, "sid": s.sid, "type": s.type} for s in sources if s.type == "series"
+        ],
     }

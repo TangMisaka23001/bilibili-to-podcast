@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.bilibili.summary — AI 总结归一化与落盘。"""
+
 from __future__ import annotations
 
 import json
@@ -111,7 +112,11 @@ def test_normalize_sorts_chapters_and_drops_empty_items():
         "model_result": {
             "summary": "s",
             "outline": [
-                {"title": "后", "timestamp": 600, "part_outline": [{"timestamp": 601, "content": " "}]},
+                {
+                    "title": "后",
+                    "timestamp": 600,
+                    "part_outline": [{"timestamp": 601, "content": " "}],
+                },
                 {"title": "前", "timestamp": 10},
             ],
         },
@@ -331,13 +336,17 @@ def test_embed_chapters_writes_ffmetadata_and_marker(tmp_path: Path, monkeypatch
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
         if cmd[0] == "ffprobe":
+
             class R:
                 stdout = "3600.0\n"
+
             return R()
         # ffmpeg：把输出文件造出来，模拟 remux 成功
         Path(cmd[-1]).write_bytes(b"muxed")
+
         class R:
             stdout = ""
+
         return R()
 
     monkeypatch.setattr(mod.subprocess, "run", fake_run)
@@ -446,13 +455,17 @@ def test_remote_embed_chapters_writes_marker_and_replaces_audio(s3_store, monkey
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
         if cmd[0] == "ffprobe":
+
             class R:
                 stdout = "3600.0\n"
+
             return R()
         # ffmpeg：把输出文件造出来，模拟 remux 成功
         Path(cmd[-1]).write_bytes(b"muxed")
+
         class R:
             stdout = ""
+
         return R()
 
     monkeypatch.setattr(mod.subprocess, "run", fake_run)

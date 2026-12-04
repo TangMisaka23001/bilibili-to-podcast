@@ -22,6 +22,7 @@ Two measured facts drove the design (see ``docs/FUNCTIONAL.md``):
 Normalization is applied at download time only: existing episodes keep the
 loudness they were published with.
 """
+
 from __future__ import annotations
 
 import json
@@ -100,8 +101,14 @@ def ffprobe_duration_cmd(path: Path) -> list[str]:
     ``subprocess.run`` 完成（各自的测试会替换该模块的 ``subprocess``）。
     """
     return [
-        "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "csv=p=0", str(path),
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "csv=p=0",
+        str(path),
     ]
 
 
@@ -115,7 +122,10 @@ def _ffprobe_duration(path: Path) -> float:
     try:
         out = subprocess.run(
             ffprobe_duration_cmd(path),
-            capture_output=True, text=True, timeout=60, check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
         )
         return parse_duration(out.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -135,10 +145,16 @@ def measure_loudness(path: Path) -> LoudnessMeasurement | None:
         return None
 
     cmd = [
-        "ffmpeg", "-hide_banner", "-nostats",
-        "-i", str(path),
-        "-af", f"loudnorm=I={TARGET_LUFS}:TP={TP_HEADROOM_DB}:LRA={TARGET_LRA}:print_format=json",
-        "-f", "null", "-",
+        "ffmpeg",
+        "-hide_banner",
+        "-nostats",
+        "-i",
+        str(path),
+        "-af",
+        f"loudnorm=I={TARGET_LUFS}:TP={TP_HEADROOM_DB}:LRA={TARGET_LRA}:print_format=json",
+        "-f",
+        "null",
+        "-",
     ]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, check=False)
@@ -177,7 +193,7 @@ def _parse_loudnorm_json(text: str) -> dict | None:
     if start < 0 or end <= start:
         return None
     try:
-        data = json.loads(text[start:end + 1])
+        data = json.loads(text[start : end + 1])
     except json.JSONDecodeError:
         return None
     return data if isinstance(data, dict) else None
@@ -200,11 +216,22 @@ def normalize_loudness(path: Path) -> bool:
 
     tmp = path.with_suffix(".loudnorm" + path.suffix)
     cmd = [
-        "ffmpeg", "-y", "-loglevel", "error",
-        "-i", str(path),
-        "-af", f"loudnorm={measurement.to_filter_args()}",
-        "-c:a", "aac", "-b:a", TARGET_BITRATE,
-        "-ar", str(TARGET_SAMPLE_RATE), "-ac", str(TARGET_CHANNELS),
+        "ffmpeg",
+        "-y",
+        "-loglevel",
+        "error",
+        "-i",
+        str(path),
+        "-af",
+        f"loudnorm={measurement.to_filter_args()}",
+        "-c:a",
+        "aac",
+        "-b:a",
+        TARGET_BITRATE,
+        "-ar",
+        str(TARGET_SAMPLE_RATE),
+        "-ac",
+        str(TARGET_CHANNELS),
         str(tmp),
     ]
     try:

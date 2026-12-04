@@ -1,4 +1,5 @@
 """Read/write channel and video metadata JSON files."""
+
 from __future__ import annotations
 
 import json

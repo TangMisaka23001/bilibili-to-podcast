@@ -1,4 +1,5 @@
 """Logger factory; no module-level handler attachment."""
+
 import logging
 from pathlib import Path
 

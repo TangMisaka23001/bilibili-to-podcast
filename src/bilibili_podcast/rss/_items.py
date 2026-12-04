@@ -189,9 +189,7 @@ def _scan_new_items(root: Root, sids: list[str], top_n: int = 5) -> list[str]:
     for _pubdate, video, sid in candidates:
         bv = video["bvid"]
         if not _has_complete(root, sid, bv):
-            logger.warning(
-                f"===> new: skipping {sid}/{bv} (no complete marker, fetch failed)"
-            )
+            logger.warning(f"===> new: skipping {sid}/{bv} (no complete marker, fetch failed)")
             continue
         try:
             video_meta = _load_video_meta(root, "new", sid, bv)

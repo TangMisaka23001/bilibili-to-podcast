@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.cli.size."""
+
 from __future__ import annotations
 
 import contextlib
@@ -14,8 +15,8 @@ def test_humanize_bytes():
     assert _humanize(1024) == "1.0K"
     assert _humanize(1536) == "1.5K"
     assert _humanize(1024 * 1024) == "1.0M"
-    assert _humanize(int(1024 ** 3 * 1.5)) == "1.5G"
-    assert _humanize(1024 ** 4) == "1.0T"
+    assert _humanize(int(1024**3 * 1.5)) == "1.5G"
+    assert _humanize(1024**4) == "1.0T"
 
 
 def test_report_prints_total_when_output_exists(tmp_path: Path):

@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.storage.pull: bucket -> local restore."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -86,9 +87,7 @@ def test_pull_reports_failed_downloads(s3, tmp_path: Path, monkeypatch):
     def boom(*args, **kwargs):
         raise RuntimeError("download exploded")
 
-    monkeypatch.setattr(
-        "bilibili_podcast.storage._download_one", boom
-    )
+    monkeypatch.setattr("bilibili_podcast.storage._download_one", boom)
 
     result = pull(str(tmp_path), "bucket", s3)
 

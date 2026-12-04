@@ -1,4 +1,5 @@
 """b2p-rss: generate RSS XML feeds from the output/ artifacts."""
+
 from __future__ import annotations
 
 import argparse

@@ -5,6 +5,7 @@ variables (RSS_URL_PREFIX, PORT, R2_*). Read top-level scalars into
 module-level variables. The active `season` / `series` collection lists are
 resolved by bilibili_podcast.config_loader from `sources.json`.
 """
+
 import os
 from typing import Any
 
@@ -14,7 +15,7 @@ logger = get_logger()
 
 
 RSS_URL_PREFIX = ""
-AUDIO_FORMAT = 'm4a'
+AUDIO_FORMAT = "m4a"
 ACCESS_KEY = ""
 SECRET_KEY = ""
 ENDPOINT_URL = ""
@@ -51,13 +52,22 @@ def _as_bool(value: object, default: bool = True) -> bool:
 def _load_global_config():
     import sys
     from pathlib import Path
+
     here = Path(__file__).resolve().parent
     project_root = here.parent
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
     from bilibili_podcast.config_loader import load_active_config
 
-    global config, RSS_URL_PREFIX, ACCESS_KEY, SECRET_KEY, ENDPOINT_URL, BUCKET_NAME, PORT, NORMALIZE_LOUDNESS
+    global \
+        config, \
+        RSS_URL_PREFIX, \
+        ACCESS_KEY, \
+        SECRET_KEY, \
+        ENDPOINT_URL, \
+        BUCKET_NAME, \
+        PORT, \
+        NORMALIZE_LOUDNESS
     config_path = Path(os.environ.get("B2P_CONFIG_PATH") or here.parent.parent / "config.yaml")
     try:
         config = load_active_config(config_path)

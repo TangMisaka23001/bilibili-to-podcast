@@ -92,9 +92,7 @@ def _partition_downloads(
     back into the local tree.
     """
     keys = sorted(
-        key
-        for key, (_size, _etag) in remote.items()
-        if not prefixes or key.startswith(prefixes)
+        key for key, (_size, _etag) in remote.items() if not prefixes or key.startswith(prefixes)
     )
     to_download: list[tuple[str, int]] = []
     to_skip: list[str] = []

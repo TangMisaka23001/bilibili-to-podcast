@@ -121,6 +121,7 @@ def test_prune_returns_empty_when_everything_matches(workspace, tmp_path):
 
 # --- new-array pruning (bilibili-new/{sid}/) ---
 
+
 def _write_sources_object(tmp_path: Path, data: dict) -> Path:
     p = tmp_path / "sources.json"
     p.write_text(json.dumps(data, ensure_ascii=False))
@@ -143,14 +144,19 @@ def test_prune_removes_new_sids_not_in_config(workspace, tmp_path):
     (tmp_path / "config.yaml").write_text(
         yaml.safe_dump({"RSS_URL_PREFIX": "https://x/"}, allow_unicode=True, sort_keys=False)
     )
-    (tmp_path / "sources.json").write_text(json.dumps({
-        "all": [],
-        "new": [
-            "https://space.bilibili.com/1/lists/100?type=season",   # keep
-            "https://space.bilibili.com/2/lists/300?type=season",   # keep
-            # 200 should be pruned
-        ],
-    }, ensure_ascii=False))
+    (tmp_path / "sources.json").write_text(
+        json.dumps(
+            {
+                "all": [],
+                "new": [
+                    "https://space.bilibili.com/1/lists/100?type=season",  # keep
+                    "https://space.bilibili.com/2/lists/300?type=season",  # keep
+                    # 200 should be pruned
+                ],
+            },
+            ensure_ascii=False,
+        )
+    )
 
     out = _workspace_with_new(tmp_path)
     result = prune(tmp_path / "config.yaml", output_root=str(out))
@@ -165,13 +171,18 @@ def test_prune_does_not_touch_season_when_only_new_changed(workspace, tmp_path):
     (tmp_path / "config.yaml").write_text(
         yaml.safe_dump({"RSS_URL_PREFIX": "https://x/"}, allow_unicode=True, sort_keys=False)
     )
-    (tmp_path / "sources.json").write_text(json.dumps({
-        "all": [
-            "https://space.bilibili.com/1/lists/598034?type=season",
-            "https://space.bilibili.com/2/lists/4281748?type=series",
-        ],
-        "new": [],
-    }, ensure_ascii=False))
+    (tmp_path / "sources.json").write_text(
+        json.dumps(
+            {
+                "all": [
+                    "https://space.bilibili.com/1/lists/598034?type=season",
+                    "https://space.bilibili.com/2/lists/4281748?type=series",
+                ],
+                "new": [],
+            },
+            ensure_ascii=False,
+        )
+    )
 
     out = workspace  # has bilibili-season/{598034, 999} and bilibili-series/{4281748, 12345}
     result = prune(tmp_path / "config.yaml", output_root=str(out))
@@ -191,15 +202,22 @@ def test_prune_with_new_dry_run_does_not_delete(tmp_path):
     (tmp_path / "config.yaml").write_text(
         yaml.safe_dump({"RSS_URL_PREFIX": "https://x/"}, allow_unicode=True, sort_keys=False)
     )
-    (tmp_path / "sources.json").write_text(json.dumps({
-        "all": [],
-        "new": ["https://space.bilibili.com/1/lists/100?type=season"],
-    }, ensure_ascii=False))
+    (tmp_path / "sources.json").write_text(
+        json.dumps(
+            {
+                "all": [],
+                "new": ["https://space.bilibili.com/1/lists/100?type=season"],
+            },
+            ensure_ascii=False,
+        )
+    )
     out = _workspace_with_new(tmp_path)
 
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        rc = prune_main(["--config", str(tmp_path / "config.yaml"), "--output-root", str(out), "--dry-run"])
+        rc = prune_main(
+            ["--config", str(tmp_path / "config.yaml"), "--output-root", str(out), "--dry-run"]
+        )
 
     assert rc == 0
     assert "would delete (new): ['200', '300']" in buf.getvalue()

@@ -1,4 +1,5 @@
 """Loudness normalization: measurement parsing and the download-time hook."""
+
 from __future__ import annotations
 
 import subprocess
@@ -65,9 +66,7 @@ def test_measurement_filter_args_contain_all_measured_values():
 
 
 def test_measurement_filter_args_include_offset_when_given():
-    measurement = LoudnessMeasurement(
-        integrated=-16.0, true_peak=-1.0, lra=5.0, threshold=-30.0
-    )
+    measurement = LoudnessMeasurement(integrated=-16.0, true_peak=-1.0, lra=5.0, threshold=-30.0)
     assert "offset=1.5" in measurement.to_filter_args(1.5)
 
 
@@ -181,9 +180,7 @@ def test_normalize_hook_runs_when_enabled(tmp_path, monkeypatch):
     target = tmp_path / "BV1xx.m4a"
     target.write_bytes(b"audio")
 
-    monkeypatch.setattr(
-        audio_mod, "normalize_loudness", lambda path: calls.append(path) or True
-    )
+    monkeypatch.setattr(audio_mod, "normalize_loudness", lambda path: calls.append(path) or True)
     monkeypatch.setattr(audio_mod._config, "NORMALIZE_LOUDNESS", True)
 
     assert audio_mod._normalize_if_enabled(target) == target
@@ -197,9 +194,7 @@ def test_normalize_hook_skips_when_disabled(tmp_path, monkeypatch):
     target = tmp_path / "BV1xx.m4a"
     target.write_bytes(b"audio")
 
-    monkeypatch.setattr(
-        audio_mod, "normalize_loudness", lambda path: calls.append(path) or True
-    )
+    monkeypatch.setattr(audio_mod, "normalize_loudness", lambda path: calls.append(path) or True)
     monkeypatch.setattr(audio_mod._config, "NORMALIZE_LOUDNESS", False)
 
     assert audio_mod._normalize_if_enabled(target) == target
@@ -255,4 +250,3 @@ def test_download_audio_local_normalizes_before_returning(tmp_path, monkeypatch)
     result = audio_mod._download_audio_local(object(), "BV1xx", tmp_path)
     assert result == tmp_path / "BV1xx.m4a"
     assert seen == [result]
-

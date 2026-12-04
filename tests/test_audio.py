@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.bilibili.audio."""
+
 from __future__ import annotations
 
 import hashlib
@@ -25,6 +26,7 @@ def test_download_audio_configures_ytdlp():
         patch("bilibili_podcast.bilibili.audio.yt_dlp.YoutubeDL") as mock_ydl,
     ):
         from bilibili_podcast.bilibili.audio import download_audio
+
         download_audio(ref, "BV1xx", video_dir)
 
     opts = mock_ydl.call_args[0][0]
@@ -50,6 +52,7 @@ def test_download_audio_omits_cookiefile_when_no_cookie():
         patch("bilibili_podcast.bilibili.audio.yt_dlp.YoutubeDL") as mock_ydl,
     ):
         from bilibili_podcast.bilibili.audio import download_audio
+
         download_audio(ref, "BV1xx", video_dir)
 
     assert mock_ydl.call_args[0][0]["cookiefile"] is None
@@ -64,21 +67,21 @@ def test_download_audio_uses_env_cookie(monkeypatch):
     def fake_mkstemp(prefix="", suffix=""):
         return os.open(cookie_path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC), cookie_path
 
-    monkeypatch.setattr(
-        "bilibili_podcast.bilibili.credential.tempfile.mkstemp", fake_mkstemp
-    )
+    monkeypatch.setattr("bilibili_podcast.bilibili.credential.tempfile.mkstemp", fake_mkstemp)
 
     # yt-dlp is mocked, so read the temp cookie at download time — it is
     # cleaned up by download_audio's finally block afterwards.
     observed: dict[str, str] = {}
 
     with patch("bilibili_podcast.bilibili.audio.yt_dlp.YoutubeDL") as mock_ydl:
+
         def capture(urls):
             opts = mock_ydl.call_args[0][0]
             observed["cookie"] = Path(opts["cookiefile"]).read_text(encoding="utf-8")
 
         mock_ydl.return_value.__enter__.return_value.download.side_effect = capture
         from bilibili_podcast.bilibili.audio import download_audio
+
         download_audio(ref, "BV1xx", video_dir)
 
     assert mock_ydl.call_args[0][0]["cookiefile"] == cookie_path
@@ -110,6 +113,7 @@ def test_download_audio_removes_stale_partials(tmp_path: Path):
         patch("bilibili_podcast.bilibili.audio.yt_dlp.YoutubeDL"),
     ):
         from bilibili_podcast.bilibili.audio import download_audio
+
         download_audio(ref, "BV1", video_dir)
 
     assert not any(p.exists() for p in stale)
@@ -125,9 +129,7 @@ def test_download_audio_falls_back_to_next_format():
         attempted.append(opts["format"])
         handle = MagicMock()
         if opts["format"] == "worstaudio/worst":
-            handle.__enter__.return_value.download.side_effect = DownloadError(
-                "HTTP Error 503"
-            )
+            handle.__enter__.return_value.download.side_effect = DownloadError("HTTP Error 503")
         return handle
 
     with (
@@ -138,6 +140,7 @@ def test_download_audio_falls_back_to_next_format():
         patch("bilibili_podcast.bilibili.audio.yt_dlp.YoutubeDL", side_effect=fake_ydl),
     ):
         from bilibili_podcast.bilibili.audio import download_audio
+
         download_audio(ref, "BV1xx", video_dir)
 
     assert attempted == ["worstaudio/worst", "worstaudio[abr>=70]/bestaudio"]
@@ -152,9 +155,7 @@ def test_download_audio_walks_all_fallbacks():
         attempted.append(opts["format"])
         handle = MagicMock()
         if opts["format"] != "bestaudio/best":
-            handle.__enter__.return_value.download.side_effect = DownloadError(
-                "HTTP Error 503"
-            )
+            handle.__enter__.return_value.download.side_effect = DownloadError("HTTP Error 503")
         return handle
 
     with (
@@ -165,6 +166,7 @@ def test_download_audio_walks_all_fallbacks():
         patch("bilibili_podcast.bilibili.audio.yt_dlp.YoutubeDL", side_effect=fake_ydl),
     ):
         from bilibili_podcast.bilibili.audio import download_audio
+
         download_audio(ref, "BV1xx", video_dir)
 
     assert attempted == [
@@ -189,10 +191,9 @@ def test_download_audio_raises_when_all_formats_fail():
             side_effect=RuntimeError("no mirror"),
         ) as mock_fallback,
     ):
-        mock_ydl.return_value.__enter__.return_value.download.side_effect = (
-            DownloadError("boom")
-        )
+        mock_ydl.return_value.__enter__.return_value.download.side_effect = DownloadError("boom")
         from bilibili_podcast.bilibili.audio import download_audio
+
         with pytest.raises(DownloadError):
             download_audio(ref, "BV1xx", video_dir)
 
@@ -210,14 +211,13 @@ def test_download_audio_uses_playurl_mirror_after_ytdlp_fails():
             return_value=(None, False),
         ),
         patch("bilibili_podcast.bilibili.audio.yt_dlp.YoutubeDL") as mock_ydl,
-        patch(
-            "bilibili_podcast.bilibili.audio._download_via_playurl"
-        ) as mock_fallback,
+        patch("bilibili_podcast.bilibili.audio._download_via_playurl") as mock_fallback,
     ):
-        mock_ydl.return_value.__enter__.return_value.download.side_effect = (
-            DownloadError("truncated")
+        mock_ydl.return_value.__enter__.return_value.download.side_effect = DownloadError(
+            "truncated"
         )
         from bilibili_podcast.bilibili.audio import download_audio
+
         download_audio(ref, "BV1xx", video_dir)
 
     mock_fallback.assert_called_once_with("BV1xx", video_dir)
@@ -262,6 +262,7 @@ def test_download_stream_always_sends_bounded_range(tmp_path: Path):
         return FakeResponse()
 
     from bilibili_podcast.bilibili.audio import _download_stream
+
     with patch("bilibili_podcast.bilibili.audio.requests.get", side_effect=fake_get):
         _download_stream("https://cdn.example/a.m4s", dest)
 
@@ -292,6 +293,7 @@ def test_download_stream_uses_content_range_total_size(tmp_path: Path):
             yield payload[:4]
 
     from bilibili_podcast.bilibili.audio import _download_stream
+
     with (
         patch("bilibili_podcast.bilibili.audio.requests.get", return_value=FakeResponse()),
         pytest.raises(RuntimeError, match="incomplete download"),
@@ -300,18 +302,21 @@ def test_download_stream_uses_content_range_total_size(tmp_path: Path):
 
 
 def test_download_via_playurl_prefers_official_backup():
-    streams = [{
-        "id": 30216,
-        "bandwidth": 66155,
-        "baseUrl": "https://primary.example/a.m4s",
-        "backupUrl": ["https://backup.example/a.m4s"],
-    }]
+    streams = [
+        {
+            "id": 30216,
+            "bandwidth": 66155,
+            "baseUrl": "https://primary.example/a.m4s",
+            "backupUrl": ["https://backup.example/a.m4s"],
+        }
+    ]
     calls: list[str] = []
 
     def fake_download(url: str, dest: Path) -> None:
         calls.append(url)
 
     from bilibili_podcast.bilibili.audio import _download_via_playurl
+
     with (
         patch("bilibili_podcast.bilibili.audio._audio_streams", return_value=streams),
         patch("bilibili_podcast.bilibili.audio._download_stream", side_effect=fake_download),
@@ -376,6 +381,7 @@ def test_download_stream_resumes_with_range_and_checks_md5(tmp_path: Path):
         return responses.pop(0)
 
     from bilibili_podcast.bilibili.audio import _download_stream
+
     with patch("bilibili_podcast.bilibili.audio.requests.get", side_effect=fake_get):
         _download_stream("https://backup.example/a.m4s", dest)
 
@@ -392,6 +398,7 @@ def test_download_picture_writes_bytes(tmp_path: Path):
     with patch("bilibili_podcast.bilibili.audio.requests.get") as mock_get:
         mock_get.return_value = MagicMock(content=fake_bytes)
         from bilibili_podcast.bilibili.audio import download_picture
+
         download_picture("https://example.com/pic.jpg", dest)
 
     assert dest.read_bytes() == fake_bytes
@@ -408,6 +415,7 @@ def test_download_picture_refuses_error_page(tmp_path: Path):
         response.raise_for_status.side_effect = requests.HTTPError("403")
         mock_get.return_value = response
         from bilibili_podcast.bilibili.audio import download_picture
+
         with pytest.raises(requests.HTTPError):
             download_picture("https://example.com/pic.jpg", dest)
 

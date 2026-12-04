@@ -1,4 +1,5 @@
 """对象存储后端 ``S3Store``（S3 / R2）。"""
+
 from __future__ import annotations
 
 import tempfile
@@ -153,10 +154,7 @@ class S3Store(Store):
             if _glob_match(pat_parts, rel.split("/")):
                 matched.append(rel)
         matched.sort()
-        return [
-            S3Path(self, f"{base}{rel}", is_dir=(rel in dirs))
-            for rel in matched
-        ]
+        return [S3Path(self, f"{base}{rel}", is_dir=(rel in dirs)) for rel in matched]
 
     # -- 读写 -----------------------------------------------------------
     def get_bytes(self, key: str) -> bytes:

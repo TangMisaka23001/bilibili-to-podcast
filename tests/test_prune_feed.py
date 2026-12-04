@@ -3,6 +3,7 @@
 合集被 prune 掉之后，``rss/{kind}/{sid}.xml`` 里的每个 episode 都会指向
 404，所以这份 feed 必须跟着一起删，否则桶里会永久积累僵尸订阅源。
 """
+
 from __future__ import annotations
 
 import json
@@ -152,9 +153,7 @@ def test_orphan_feed_is_pruned_even_without_its_directory(tmp_path):
     (out / "rss" / "season" / "777.xml").write_text("<rss/>")
     (out / "rss" / "season" / "598034.xml").write_text("<rss/>")
 
-    rc = prune_mod.main(
-        ["--config", str(cfg), "--output-root", str(out), "--backend", "local"]
-    )
+    rc = prune_mod.main(["--config", str(cfg), "--output-root", str(out), "--backend", "local"])
     assert rc == 0
     assert not (out / "rss" / "season" / "777.xml").exists()
     assert (out / "rss" / "season" / "598034.xml").exists()
@@ -175,9 +174,7 @@ def test_remote_orphan_feed_is_pruned(tmp_path, aws_bucket):
     store.put_bytes("rss/season/777.xml", b"<rss/>")
     store.put_bytes("rss/season/598034.xml", b"<rss/>")
 
-    rc = prune_mod.main(
-        ["--config", str(cfg), "--output-root", "output", "--backend", "s3"]
-    )
+    rc = prune_mod.main(["--config", str(cfg), "--output-root", "output", "--backend", "s3"])
     assert rc == 0
     keys = _keys(aws_bucket)
     assert "rss/season/777.xml" not in keys

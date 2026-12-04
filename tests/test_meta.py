@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.bilibili.meta — the `complete` sentinel semantics."""
+
 from __future__ import annotations
 
 from pathlib import Path

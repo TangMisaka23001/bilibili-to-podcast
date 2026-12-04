@@ -8,6 +8,7 @@ spot which kind dominates.
 远端（对象存储）模式下量的是桶里的对象体积：走 `store.list_objects()` 累加
 对象大小，而不是落本地再统计——远端直写模式下本地根本没有 output/ 目录。
 """
+
 from __future__ import annotations
 
 import argparse

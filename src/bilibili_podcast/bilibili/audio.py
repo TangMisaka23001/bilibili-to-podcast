@@ -1,4 +1,5 @@
 """Audio extraction via yt_dlp + playurl mirror fallback, picture download via requests."""
+
 from __future__ import annotations
 
 import asyncio
@@ -33,9 +34,9 @@ PathLike = Path | StorePath
 #: corrupt byte range that answers HTTP 503 forever, which no retry can get past —
 #: falling back to the next audio stream keeps the episode instead of dropping it.
 AUDIO_FORMAT_FALLBACKS = (
-    "worstaudio/worst",                # ~66k
-    "worstaudio[abr>=70]/bestaudio",   # ~84k
-    "bestaudio/best",                  # ~147k
+    "worstaudio/worst",  # ~66k
+    "worstaudio[abr>=70]/bestaudio",  # ~84k
+    "bestaudio/best",  # ~147k
 )
 
 #: Bilibili's CDN rejects direct playurl requests without these headers.
@@ -92,9 +93,7 @@ class _DownloadState:
     expected_md5: str | None = None
 
 
-def _fetch_block(
-    url: str, dest: Path, pos: int, state: _DownloadState
-) -> tuple[int, int] | None:
+def _fetch_block(url: str, dest: Path, pos: int, state: _DownloadState) -> tuple[int, int] | None:
     """追加一个 Range 分块到 ``dest``；返回 ``(写完后的文件大小, 本轮 pos 基准)``。
 
     返回 ``None`` 表示本轮应当停止：服务器回 416（已读到末尾）或者连接
@@ -131,6 +130,7 @@ def _fetch_block(
         logger.warning(f"===> download interrupted at {written} bytes: {exc}")
         return None
     return (dest.stat().st_size if dest.exists() else 0), base
+
 
 def _verify_download(dest: Path, state: _DownloadState) -> None:
     """Reject a truncated or corrupt object so the caller can try the next mirror."""
@@ -191,8 +191,16 @@ def _remux_to_audio(src: Path, dest: Path) -> None:
     """Remux the fMP4 audio stream into ``dest`` without re-encoding."""
     subprocess.run(
         [
-            "ffmpeg", "-y", "-loglevel", "error",
-            "-i", str(src), "-vn", "-c:a", "copy", str(dest),
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-i",
+            str(src),
+            "-vn",
+            "-c:a",
+            "copy",
+            str(dest),
         ],
         check=True,
     )
@@ -223,11 +231,7 @@ def _download_via_playurl(bv: str, video_dir: Path) -> None:
     last_error: Exception | None = None
     for stream in streams:
         stream_id = stream.get("id") or "audio"
-        urls = [
-            url
-            for url in [*(stream.get("backupUrl") or []), stream.get("baseUrl")]
-            if url
-        ]
+        urls = [url for url in [*(stream.get("backupUrl") or []), stream.get("baseUrl")] if url]
         for url in urls:
             part = video_dir / f"{bv}.{stream_id}.m4s"
             part.unlink(missing_ok=True)

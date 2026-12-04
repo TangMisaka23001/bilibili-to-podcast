@@ -4,6 +4,7 @@
 镜像动作可做，因此这条命令退化为 no-op（只打印一行说明），保证 start.sh
 流水线里的 b2p-sync 阶段无害。
 """
+
 from __future__ import annotations
 
 import argparse

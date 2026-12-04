@@ -8,6 +8,7 @@ Two consumers need cookies:
 Both read from ``B2P_COOKIE_CONTENT`` (CI) or the conventional ``./cookie``
 file (local), so only this module knows where cookies live.
 """
+
 from __future__ import annotations
 
 import os
@@ -79,11 +80,7 @@ def load_credential() -> Credential | None:
     if not text:
         return None
     cookies = parse_cookie_text(text)
-    values = {
-        arg: cookies[name]
-        for name, arg in _CREDENTIAL_FIELDS.items()
-        if cookies.get(name)
-    }
+    values = {arg: cookies[name] for name, arg in _CREDENTIAL_FIELDS.items() if cookies.get(name)}
     if not values:
         return None
     return Credential(**values)

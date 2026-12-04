@@ -1,4 +1,5 @@
 """存储抽象层的公共小类型：异常与 ``stat`` 替身。"""
+
 from __future__ import annotations
 
 

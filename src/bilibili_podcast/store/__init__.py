@@ -44,6 +44,7 @@ CLI 用 :func:`resolve_root` 构造根句柄，后端由 ``storage.backend`` 配
 ``s3``
     ``S3Store``。
 """
+
 from __future__ import annotations
 
 import os

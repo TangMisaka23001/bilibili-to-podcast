@@ -1,4 +1,5 @@
 """b2p-fetch: pull Bilibili collection audio + meta into local output."""
+
 from __future__ import annotations
 
 import argparse

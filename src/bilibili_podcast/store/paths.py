@@ -4,6 +4,7 @@
 （它天然满足全部方法），远端返回 ``S3Path``，因此同一套代码可在两种后端
 上运行。
 """
+
 from __future__ import annotations
 
 from typing import Any

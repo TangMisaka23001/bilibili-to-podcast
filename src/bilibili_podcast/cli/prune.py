@@ -8,6 +8,7 @@ in that active list is removed. This keeps local output in sync with
 `sources.json`: dropping a URL from any of the three arrays removes the
 corresponding output on the next prune run.
 """
+
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -92,7 +93,9 @@ def _scan_orphan_feeds(output_root: Any, kind: str, keep: set[str]) -> list[Any]
     return orphans
 
 
-def _prune_orphan_feeds(output_root: Any, sids_by_kind: dict[str, set[str]]) -> dict[str, list[str]]:
+def _prune_orphan_feeds(
+    output_root: Any, sids_by_kind: dict[str, set[str]]
+) -> dict[str, list[str]]:
     """清理孤儿 feed，返回 ``{kind: [被删的 sid]}``。"""
     removed: dict[str, list[str]] = {}
     for kind in ("season", "series"):
@@ -186,10 +189,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"would delete ({kind} feeds): {sorted(feeds)}")
                 orphans = _scan_orphan_feeds(output_root, kind, sids_by_kind[kind])
                 if orphans:
-                    print(
-                        f"would delete (orphan {kind} feeds): "
-                        f"{sorted(str(f) for f in orphans)}"
-                    )
+                    print(f"would delete (orphan {kind} feeds): {sorted(str(f) for f in orphans)}")
         return 0
 
     # dry-run 分支里 ``orphans`` 是 list，删除分支里是 dict；两处作用域不同，

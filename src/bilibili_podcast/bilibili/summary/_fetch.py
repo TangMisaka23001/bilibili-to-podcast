@@ -21,9 +21,7 @@ def fetch_conclusion(bv: str, cid: int, up_mid: int) -> dict:
     """调用 B站 AI 总结接口；风控错误由 retry 层退避重试。"""
     credential = load_credential()
     video = video_api.Video(bvid=bv, credential=credential)
-    result = asyncio.run(
-        with_retry(lambda: video.get_ai_conclusion(cid=cid, up_mid=up_mid))
-    )
+    result = asyncio.run(with_retry(lambda: video.get_ai_conclusion(cid=cid, up_mid=up_mid)))
     if not isinstance(result, dict):
         raise TypeError(f"unexpected conclusion response: {type(result).__name__}")
     return result

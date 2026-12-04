@@ -1,4 +1,5 @@
 """Tests for bilibili_podcast.bilibili.credential."""
+
 from __future__ import annotations
 
 from pathlib import Path
