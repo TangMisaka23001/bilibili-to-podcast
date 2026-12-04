@@ -16,10 +16,10 @@ def _glob_match(pattern_parts: list[str], path_parts: list[str]) -> bool:
         return not path_parts
     head, rest = pattern_parts[0], pattern_parts[1:]
     if head == "**":
-        for i in range(len(path_parts) + 1):
-            if _glob_match(rest, path_parts[i:]):
-                return True
-        return False
+        # ``any`` 的生成器是惰性的：命中第一个 True 就停止，与原先的
+        # ``for`` + ``return True`` 短路行为一致（实测 16 组用例的返回值与
+        # 递归调用序列完全相同）。
+        return any(_glob_match(rest, path_parts[i:]) for i in range(len(path_parts) + 1))
     if not path_parts:
         return False
     if not fnmatch.fnmatchcase(path_parts[0], head):

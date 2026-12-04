@@ -11,6 +11,7 @@ spot which kind dominates.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 from pathlib import Path
 from typing import Any
@@ -25,10 +26,8 @@ def _dir_size(path: Path) -> int:
     total = 0
     for root, _, files in os.walk(path):
         for f in files:
-            try:
+            with contextlib.suppress(OSError):
                 total += Path(root, f).stat().st_size
-            except OSError:
-                pass
     return total
 
 

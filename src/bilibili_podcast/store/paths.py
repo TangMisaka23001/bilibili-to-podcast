@@ -94,7 +94,7 @@ class StorePath:
 class S3Path(StorePath):
     """对象存储里的某个 key。"""
 
-    __slots__ = ("store", "key", "_is_dir")
+    __slots__ = ("_is_dir", "key", "store")
 
     # ``store`` 实际是 ``S3Store``；此处标 ``Any`` 是为了避免 paths ↔ s3
     # 互相导入（``s3`` 模块需要 ``S3Path``，反之亦然）。
