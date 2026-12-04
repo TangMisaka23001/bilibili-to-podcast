@@ -23,7 +23,7 @@ def test_parse_sources_aborts_on_first_invalid():
         "https://space.bilibili.com/3/lists/4?type=series",
     ]
 
-    with pytest.raises(ValueError, match="example.com"):
+    with pytest.raises(ValueError, match=r"example\.com"):
         parse_sources(urls)
 
 

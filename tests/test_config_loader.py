@@ -54,7 +54,7 @@ def test_load_active_config_derives_from_sources_json(tmp_path):
 def test_load_active_config_errors_when_sources_json_missing(tmp_path):
     _write_yaml(tmp_path, {"RSS_URL_PREFIX": "https://x/"})
 
-    with pytest.raises(ConfigError, match="sources.json"):
+    with pytest.raises(ConfigError, match=r"sources\.json"):
         load_active_config(tmp_path / "config.yaml")
 
 
@@ -62,7 +62,7 @@ def test_load_active_config_propagates_parse_errors(tmp_path):
     _write_yaml(tmp_path, {"RSS_URL_PREFIX": "https://x/"})
     _write_sources(tmp_path, ["https://example.com/1/lists/10?type=season"])
 
-    with pytest.raises(ConfigError, match="example.com"):
+    with pytest.raises(ConfigError, match=r"example\.com"):
         load_active_config(tmp_path / "config.yaml")
 
 
