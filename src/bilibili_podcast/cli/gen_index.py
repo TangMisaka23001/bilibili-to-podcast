@@ -210,43 +210,49 @@ def _banner_html(prefix: str, new_refs: list[dict], latest_pic: str = "") -> str
 </div>"""
 
 
-def _html(entry_list: list[_Entry], banner_html: str = "") -> str:
-    cards = (
-        banner_html
-        + ("\n" if banner_html and entry_list else "")
-        + "\n".join(
-            f"""<div class="card">
+def _card_html(e: _Entry) -> str:
+    """Render one entry as a card; the banner card is ``_banner_html``'s job.
+
+    Kept out of ``_html`` so the per-entry markup and the page skeleton can be
+    read and changed independently.
+    """
+    return f"""<div class="card">
 <div class="card-cover" onclick="window.open('{e.link}')">{
-                '<img src="'
-                + _proxy_cover(e.cover)
-                + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
-                if e.cover
-                else '<svg class="placeholder" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-6l5 3-5 3z"/></svg>'
-            }</div>
+        '<img src="'
+        + _proxy_cover(e.cover)
+        + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
+        if e.cover
+        else '<svg class="placeholder" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15v-6l5 3-5 3z"/></svg>'
+    }</div>
 <div class="card-body">
 <h2>{e.title}</h2>
 <div class="author">{e.author}</div>
 <div class="bottom">
 <span class="tag {"season" if e.kind == "season" else "series"}">{
-                "合集" if e.kind == "season" else "系列"
-            }</span>
+        "合集" if e.kind == "season" else "系列"
+    }</span>
 <button class="copy-btn" onclick="copyRSS('{e.link}',this)">复制链接</button>
 </div>
 {
-                (
-                    '<div class="latest">'
-                    + '<div class="latest-label">最新一集</div>'
-                    + f'<div class="latest-title">{e.latest_title}</div>'
-                    + f'<div class="latest-date">{e.latest_date}</div>'
-                    + "</div>"
-                )
-                if e.latest_title
-                else ""
-            }
+        (
+            '<div class="latest">'
+            + '<div class="latest-label">最新一集</div>'
+            + f'<div class="latest-title">{e.latest_title}</div>'
+            + f'<div class="latest-date">{e.latest_date}</div>'
+            + "</div>"
+        )
+        if e.latest_title
+        else ""
+    }
 </div>
 </div>"""
-            for e in entry_list
-        )
+
+
+def _html(entry_list: list[_Entry], banner_html: str = "") -> str:
+    cards = (
+        banner_html
+        + ("\n" if banner_html and entry_list else "")
+        + "\n".join(_card_html(e) for e in entry_list)
     )
 
     return f"""<!DOCTYPE html>

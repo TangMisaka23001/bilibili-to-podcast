@@ -132,6 +132,28 @@ def _ffprobe_duration(path: Path) -> float:
         return 0.0
 
 
+def loudnorm_analysis_cmd(path: Path) -> list[str]:
+    """构造「loudnorm 分析」的 ffmpeg 命令行。
+
+    只跑分析（``print_format=json``）、不改动文件，输出由调用方解析成
+    ``LoudnessMeasurement``。与 ``ffprobe_duration_cmd`` 同样把命令行参数
+    集中在一处，实际执行仍由调用方用自己的 ``subprocess.run`` 完成（测试会
+    替换该模块的 ``subprocess``）。
+    """
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-nostats",
+        "-i",
+        str(path),
+        "-af",
+        f"loudnorm=I={TARGET_LUFS}:TP={TP_HEADROOM_DB}:LRA={TARGET_LRA}:print_format=json",
+        "-f",
+        "null",
+        "-",
+    ]
+
+
 def measure_loudness(path: Path) -> LoudnessMeasurement | None:
     """Measure ``path`` with loudnorm's analysis pass.
 
@@ -144,18 +166,7 @@ def measure_loudness(path: Path) -> LoudnessMeasurement | None:
         logger.info(f"===> {path.name}: too short for loudness normalization")
         return None
 
-    cmd = [
-        "ffmpeg",
-        "-hide_banner",
-        "-nostats",
-        "-i",
-        str(path),
-        "-af",
-        f"loudnorm=I={TARGET_LUFS}:TP={TP_HEADROOM_DB}:LRA={TARGET_LRA}:print_format=json",
-        "-f",
-        "null",
-        "-",
-    ]
+    cmd = loudnorm_analysis_cmd(path)
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
