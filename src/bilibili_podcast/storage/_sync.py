@@ -63,7 +63,7 @@ def _walk_local_keys(local_root: str) -> dict[str, int]:
 
 
 def _upload_all(
-    client,
+    client: BaseClient,
     bucket_name: str,
     local_root: str,
     keys: list[str],

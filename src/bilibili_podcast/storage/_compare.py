@@ -14,6 +14,8 @@ from __future__ import annotations
 import hashlib
 import os
 
+from botocore.client import BaseClient
+
 from bilibili_podcast import storage as _facade
 from bilibili_podcast.logger import get_logger
 from bilibili_podcast.storage._metadata import _HASH_SIZE_LIMIT
@@ -41,7 +43,7 @@ def _local_path(local_root: str, key: str) -> str:
     return os.path.join(local_root, key.replace("/", os.sep))
 
 
-def _list_remote(client, bucket: str) -> dict[str, tuple[int, str]]:
+def _list_remote(client: BaseClient, bucket: str) -> dict[str, tuple[int, str]]:
     """key -> (size, etag)。ETag 单段上传时即 md5。"""
     remote: dict[str, tuple[int, str]] = {}
     paginator = client.get_paginator("list_objects_v2")

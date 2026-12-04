@@ -46,7 +46,7 @@ class PullResult:
 
 
 def _download_one(
-    client,
+    client: BaseClient,
     bucket_name: str,
     local_root: str,
     key: str,
@@ -144,7 +144,7 @@ def _download_results(
 
 
 def _run_downloads(
-    client,
+    client: BaseClient,
     bucket_name: str,
     local_root: str,
     to_download: list[tuple[str, int]],
