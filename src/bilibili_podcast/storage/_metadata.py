@@ -11,6 +11,7 @@ import mimetypes
 import os
 
 from boto3.session import Session
+from botocore.client import BaseClient
 
 #: Fallback types for extensions a minimal container's mime.types may not know.
 _MIME_OVERRIDES = {
@@ -35,7 +36,7 @@ def make_s3_client(
     access_key: str,
     secret_key: str,
     endpoint_url: str,
-):
+) -> BaseClient:
     return Session().client(
         service_name="s3",
         aws_access_key_id=access_key,

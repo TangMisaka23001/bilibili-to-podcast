@@ -12,6 +12,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
+from botocore.client import BaseClient
 from botocore.exceptions import ClientError
 
 from bilibili_podcast.logger import get_logger
@@ -125,7 +126,7 @@ def _needs_upload(
 def sync(
     local_root: str,
     bucket_name: str,
-    client,
+    client: BaseClient,
     force_prefixes: tuple[str, ...] = (),
     force_keys: tuple[str, ...] = (),
     force_suffixes: tuple[str, ...] = (),

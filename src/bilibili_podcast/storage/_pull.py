@@ -16,6 +16,8 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
+from botocore.client import BaseClient
+
 from bilibili_podcast import storage as _facade
 from bilibili_podcast.logger import get_logger
 from bilibili_podcast.storage._compare import (
@@ -176,7 +178,7 @@ def _run_downloads(
 def pull(
     local_root: str,
     bucket_name: str,
-    client,
+    client: BaseClient,
     prefixes: tuple[str, ...] = (),
     workers: int = _DOWNLOAD_WORKERS,
 ) -> PullResult:
