@@ -209,12 +209,14 @@ def test_fetch_video_info_with_fallback_raises_when_no_videos_json_record(tmp_pa
     import json
     (tmp_path / "videos.json").write_text(json.dumps([{"bvid": "BVother"}]))
 
-    with patch(
-        "bilibili_podcast.bilibili.channel.fetch_video_info",
-        side_effect=RuntimeError("api down"),
+    with (
+        patch(
+            "bilibili_podcast.bilibili.channel.fetch_video_info",
+            side_effect=RuntimeError("api down"),
+        ),
+        pytest.raises(RuntimeError, match="api down"),
     ):
-        with pytest.raises(RuntimeError, match="api down"):
-            fetch_video_info_with_fallback("BVmissing", tmp_path)
+        fetch_video_info_with_fallback("BVmissing", tmp_path)
 
 
 def test_fetch_video_info_with_fallback_rejects_incomplete_cache(tmp_path: Path):
@@ -224,12 +226,14 @@ def test_fetch_video_info_with_fallback_rejects_incomplete_cache(tmp_path: Path)
         json.dumps([{"bvid": "BV1", "title": "cached-title"}])
     )
 
-    with patch(
-        "bilibili_podcast.bilibili.channel.fetch_video_info",
-        side_effect=RuntimeError("412 risk control"),
+    with (
+        patch(
+            "bilibili_podcast.bilibili.channel.fetch_video_info",
+            side_effect=RuntimeError("412 risk control"),
+        ),
+        pytest.raises(RuntimeError, match="412"),
     ):
-        with pytest.raises(RuntimeError, match="412"):
-            fetch_video_info_with_fallback("BV1", tmp_path)
+        fetch_video_info_with_fallback("BV1", tmp_path)
 
 
 # --- credential injection ---

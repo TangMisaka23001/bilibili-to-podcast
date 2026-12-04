@@ -292,9 +292,11 @@ def test_download_stream_uses_content_range_total_size(tmp_path: Path):
             yield payload[:4]
 
     from bilibili_podcast.bilibili.audio import _download_stream
-    with patch("bilibili_podcast.bilibili.audio.requests.get", return_value=FakeResponse()):
-        with pytest.raises(RuntimeError, match="incomplete download"):
-            _download_stream("https://cdn.example/a.m4s", dest)
+    with (
+        patch("bilibili_podcast.bilibili.audio.requests.get", return_value=FakeResponse()),
+        pytest.raises(RuntimeError, match="incomplete download"),
+    ):
+        _download_stream("https://cdn.example/a.m4s", dest)
 
 
 def test_download_via_playurl_prefers_official_backup():
