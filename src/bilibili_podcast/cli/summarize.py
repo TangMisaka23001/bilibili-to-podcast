@@ -35,7 +35,7 @@ def _video_dirs(root: Any) -> list[Any]:
     return sorted(p for p in root.glob("*/*") if (p / "meta.json").is_file())
 
 
-def main(argv: list[str] | None = None) -> int:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Fetch B站 AI summaries for bilibili-new")
     parser.add_argument("--config", default="config.yaml")
     parser.add_argument("--output-root", default="output")
@@ -53,7 +53,33 @@ def main(argv: list[str] | None = None) -> int:
         help="每个视频之间的间隔秒数，用来避开风控",
     )
     add_backend_argument(parser)
-    args = parser.parse_args(argv)
+    return parser
+
+
+def _summarize_one(video_dir: Any, *, force: bool, retry_days: int) -> bool | None:
+    """抓一个视频的 AI 总结；返回是否拿到了总结。
+
+    ``None`` 表示登录态已失效（-101）：剩下的视频只会以同样方式失败，
+    调用方必须中止整轮，而不是继续刷屏。
+    """
+    try:
+        summary = summarize_video(video_dir, force=force, retry_days=retry_days)
+    except ResponseCodeException as e:
+        logger.error(f"===> {video_dir.parent.name}/{video_dir.name}: {e}")
+        return None
+    except Exception as e:  # noqa: BLE001 - 单视频失败不中断整轮
+        logger.error(f"===> {video_dir.parent.name}/{video_dir.name}: {e}")
+        return False
+    if summary is None or not summary.available:
+        return False
+    # 章节同时写进音频文件本身：RSS 的 podcast:chapters 只有
+    # iOS/iPadOS 26.2+ 才读，文件内嵌章节所有版本都认。
+    embed_chapters(video_dir, video_dir.name, AUDIO_FORMAT)
+    return True
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
 
     config = load_active_config(args.config)
     root = resolve_root(config, args.output_root, args.backend) / "bilibili-new"
@@ -72,22 +98,12 @@ def main(argv: list[str] | None = None) -> int:
     video_dirs = _video_dirs(root)
     available = 0
     for index, video_dir in enumerate(video_dirs):
-        try:
-            summary = summarize_video(
-                video_dir, force=args.force, retry_days=args.retry_days
-            )
-        except ResponseCodeException as e:
-            # 登录态失效会一路 -101，继续跑只会刷屏
-            logger.error(f"===> {video_dir.parent.name}/{video_dir.name}: {e}")
+        obtained = _summarize_one(
+            video_dir, force=args.force, retry_days=args.retry_days
+        )
+        if obtained is None:
             return 1
-        except Exception as e:  # noqa: BLE001 - 单视频失败不中断整轮
-            logger.error(f"===> {video_dir.parent.name}/{video_dir.name}: {e}")
-        else:
-            if summary is not None and summary.available:
-                available += 1
-                # 章节同时写进音频文件本身：RSS 的 podcast:chapters 只有
-                # iOS/iPadOS 26.2+ 才读，文件内嵌章节所有版本都认。
-                embed_chapters(video_dir, video_dir.name, AUDIO_FORMAT)
+        available += obtained
         if index < len(video_dirs) - 1:
             time.sleep(args.sleep)
 

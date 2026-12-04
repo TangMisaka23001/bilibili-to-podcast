@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import mimetypes
 import os
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
@@ -336,6 +337,101 @@ def _download_one(
     return written
 
 
+def _partition_downloads(
+    local_root: str,
+    remote: dict[str, tuple[int, str]],
+    prefixes: tuple[str, ...],
+) -> tuple[list[tuple[str, int]], list[str]]:
+    """Split the bucket's keys into "must download" and "already up to date".
+
+    Intermediate artefacts (``.part`` / ``.ytdl`` / ``.m4s``) are dropped
+    outright: they are never published, so restoring one would only put junk
+    back into the local tree.
+    """
+    keys = sorted(
+        key
+        for key, (_size, _etag) in remote.items()
+        if not prefixes or key.startswith(prefixes)
+    )
+    to_download: list[tuple[str, int]] = []
+    to_skip: list[str] = []
+    for key in keys:
+        if _is_intermediate(key):
+            continue
+        size, etag = remote[key]
+        if _content_matches(_local_path(local_root, key), size, etag):
+            to_skip.append(key)
+        else:
+            to_download.append((key, size))
+    return to_download, to_skip
+
+
+def _download_results(
+    fetch: Callable[[tuple[str, int]], tuple[str, int]],
+    items: list[tuple[str, int]],
+    workers: int,
+) -> Iterator[tuple[str, int | Exception]]:
+    """Yield ``(key, bytes written | error)`` for every item.
+
+    Both modes report the same shape, so the caller has one loop instead of a
+    duplicated try/except pair: the serial mode is a plain generator, the
+    parallel mode drains a thread pool. Order is unspecified in parallel mode
+    and the caller sorts before reporting.
+    """
+    if workers <= 1 or len(items) <= 1:
+        for item in items:
+            try:
+                key, written = fetch(item)
+            except Exception as e:
+                yield item[0], e
+            else:
+                yield key, written
+        return
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(fetch, item): item for item in items}
+        for future in as_completed(futures):
+            key = futures[future][0]
+            try:
+                _, written = future.result()
+            except Exception as e:
+                yield key, e
+            else:
+                yield key, written
+
+
+def _run_downloads(
+    client,
+    bucket_name: str,
+    local_root: str,
+    to_download: list[tuple[str, int]],
+    workers: int,
+) -> tuple[list[str], list[str], int]:
+    """Download every ``(key, size)`` pair; return ``(downloaded, failed, bytes)``.
+
+    A single failure never aborts the run: it is recorded and the remaining
+    keys still download, so one bad object cannot block a restore.
+    """
+    downloaded: list[str] = []
+    failed: list[str] = []
+    total_bytes = 0
+
+    def fetch(item: tuple[str, int]) -> tuple[str, int]:
+        key, size = item
+        return key, _download_one(client, bucket_name, local_root, key, size)
+
+    for key, outcome in _download_results(fetch, to_download, workers):
+        if isinstance(outcome, Exception):
+            logger.error(f"===> failed to download {key}: {outcome}")
+            failed.append(key)
+        else:
+            downloaded.append(key)
+            total_bytes += outcome
+            logger.info(f"===> downloaded {key}")
+
+    return downloaded, failed, total_bytes
+
+
 def pull(
     local_root: str,
     bucket_name: str,
@@ -355,60 +451,10 @@ def pull(
     truth for a fresh local tree.
     """
     remote = _list_remote(client, bucket_name)
-    keys = sorted(
-        key
-        for key, (_size, _etag) in remote.items()
-        if not prefixes or key.startswith(prefixes)
+    to_download, to_skip = _partition_downloads(local_root, remote, prefixes)
+    downloaded, failed, total_bytes = _run_downloads(
+        client, bucket_name, local_root, to_download, workers
     )
-    keys = [key for key in keys if not _is_intermediate(key)]
-
-    to_download: list[tuple[str, int]] = []
-    to_skip: list[str] = []
-    for key in keys:
-        size, etag = remote[key]
-        if _content_matches(_local_path(local_root, key), size, etag):
-            to_skip.append(key)
-        else:
-            to_download.append((key, size))
-
-    downloaded: list[str] = []
-    failed: list[str] = []
-    total_bytes = 0
-
-    def fetch(item: tuple[str, int]) -> tuple[str, int]:
-        key, size = item
-        return key, _download_one(client, bucket_name, local_root, key, size)
-
-    def record_success(key: str, written: int) -> None:
-        nonlocal total_bytes
-        downloaded.append(key)
-        total_bytes += written
-        logger.info(f"===> downloaded {key}")
-
-    def record_failure(key: str, error: Exception) -> None:
-        logger.error(f"===> failed to download {key}: {error}")
-        failed.append(key)
-
-    if workers <= 1 or len(to_download) <= 1:
-        for item in to_download:
-            try:
-                key, written = fetch(item)
-            except Exception as e:
-                record_failure(item[0], e)
-            else:
-                record_success(key, written)
-    else:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(fetch, item): item for item in to_download}
-            for future in as_completed(futures):
-                key = futures[future][0]
-                try:
-                    _, written = future.result()
-                except Exception as e:
-                    record_failure(key, e)
-                else:
-                    record_success(key, written)
-
     return PullResult(
         downloaded=sorted(downloaded),
         skipped=sorted(to_skip),

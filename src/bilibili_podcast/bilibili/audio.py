@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -78,6 +79,70 @@ def _md5(path: Path) -> str:
     return digest.hexdigest()
 
 
+@dataclass
+class _DownloadState:
+    """跨 Range 分块累积的下载状态。
+
+    总长度来自 ``Content-Range``（分块的 ``Content-Length`` 只覆盖当前块，
+    不能当总长用），校验和来自 ``X-Upos-Md5``；两者都可能在后续分块里才
+    出现，所以不能只在第一次请求时读。
+    """
+
+    expected_size: int | None = None
+    expected_md5: str | None = None
+
+
+def _fetch_block(
+    url: str, dest: Path, pos: int, state: _DownloadState
+) -> tuple[int, int] | None:
+    """追加一个 Range 分块到 ``dest``；返回 ``(写完后的文件大小, 本轮 pos 基准)``。
+
+    返回 ``None`` 表示本轮应当停止：服务器回 416（已读到末尾）或者连接
+    中断（中断时保留已写入的字节，下一轮从那里续传）。
+
+    ``pos 基准``通常等于传入的 ``pos``；只有当边缘节点无视 Range 直接回
+    200 时才会归零——那种情况下已写入的字节是重复的，必须删掉重来。
+    """
+    headers = dict(_CDN_HEADERS)
+    headers["Range"] = f"bytes={pos}-{pos + _RANGE_BLOCK - 1}"
+    base = pos
+    try:
+        with requests.get(url, headers=headers, stream=True, timeout=(10, 60)) as response:
+            if response.status_code == 416:
+                return None
+            response.raise_for_status()
+            state.expected_md5 = response.headers.get("X-Upos-Md5") or state.expected_md5
+            total = (response.headers.get("Content-Range") or "").rsplit("/", 1)[-1]
+            if total.isdigit():
+                state.expected_size = int(total)
+            length = int(response.headers.get("Content-Length") or 0)
+            if response.status_code == 200 and pos:
+                # Server ignored Range: restart instead of appending a duplicate.
+                dest.unlink(missing_ok=True)
+                base = 0
+            if length and state.expected_size is None:
+                state.expected_size = base + length
+            with dest.open("ab") as handle:
+                for chunk in response.iter_content(_DOWNLOAD_CHUNK):
+                    if chunk:
+                        handle.write(chunk)
+    except (requests.RequestException, OSError) as exc:
+        written = dest.stat().st_size if dest.exists() else 0
+        logger.warning(f"===> download interrupted at {written} bytes: {exc}")
+        return None
+    return (dest.stat().st_size if dest.exists() else 0), base
+
+def _verify_download(dest: Path, state: _DownloadState) -> None:
+    """Reject a truncated or corrupt object so the caller can try the next mirror."""
+    size = dest.stat().st_size if dest.exists() else 0
+    if state.expected_size is not None and size != state.expected_size:
+        raise RuntimeError(f"incomplete download: {size}/{state.expected_size} bytes")
+    if state.expected_md5:
+        actual = _md5(dest)
+        if actual.lower() != state.expected_md5.lower():
+            raise RuntimeError(f"MD5 mismatch: {actual} != {state.expected_md5}")
+
+
 def _download_stream(url: str, dest: Path) -> None:
     """Download ``url`` to ``dest`` using bounded Range requests, verifying MD5.
 
@@ -95,66 +160,31 @@ def _download_stream(url: str, dest: Path) -> None:
     The server advertises the total size in ``Content-Range`` and the expected
     checksum in ``X-Upos-Md5``, so a partial download is always detectable.
     """
-    expected_md5: str | None = None
-    expected_size: int | None = None
+    state = _DownloadState()
 
     for _ in range(_DOWNLOAD_ATTEMPTS):
         pos = dest.stat().st_size if dest.exists() else 0
         while True:
-            headers = dict(_CDN_HEADERS)
-            headers["Range"] = f"bytes={pos}-{pos + _RANGE_BLOCK - 1}"
-            try:
-                with requests.get(
-                    url, headers=headers, stream=True, timeout=(10, 60)
-                ) as response:
-                    if response.status_code == 416:
-                        break
-                    response.raise_for_status()
-                    expected_md5 = response.headers.get("X-Upos-Md5") or expected_md5
-                    content_range = response.headers.get("Content-Range") or ""
-                    if "/" in content_range:
-                        total = content_range.rsplit("/", 1)[-1]
-                        if total.isdigit():
-                            expected_size = int(total)
-                    length = int(response.headers.get("Content-Length") or 0)
-                    if response.status_code == 200 and pos:
-                        # Server ignored Range: restart instead of appending a duplicate.
-                        dest.unlink(missing_ok=True)
-                        pos = 0
-                    if length and expected_size is None:
-                        expected_size = pos + length
-                    with dest.open("ab") as handle:
-                        for chunk in response.iter_content(_DOWNLOAD_CHUNK):
-                            if chunk:
-                                handle.write(chunk)
-            except (requests.RequestException, OSError) as exc:
-                written = dest.stat().st_size if dest.exists() else 0
-                logger.warning(f"===> download interrupted at {written} bytes: {exc}")
+            fetched = _fetch_block(url, dest, pos, state)
+            if fetched is None:
                 break
-
-            size = dest.stat().st_size if dest.exists() else 0
-            if expected_size is not None and size >= expected_size:
+            size, base = fetched
+            if state.expected_size is not None and size >= state.expected_size:
                 break
-            if size <= pos:
+            if size <= base:
                 # No progress (e.g. the edge answered 200 with an empty body):
                 # retry the same range instead of spinning forever.
-                logger.warning(f"===> download stalled at {size}/{expected_size} bytes")
+                logger.warning(f"===> download stalled at {size}/{state.expected_size} bytes")
                 break
             pos = size
         size = dest.stat().st_size if dest.exists() else 0
-        if expected_size is None or size >= expected_size:
+        if state.expected_size is None or size >= state.expected_size:
             break
-        logger.warning(f"===> download ended early: {size}/{expected_size} bytes")
+        logger.warning(f"===> download ended early: {size}/{state.expected_size} bytes")
     else:
         raise RuntimeError(f"download did not complete after {_DOWNLOAD_ATTEMPTS} attempts")
 
-    size = dest.stat().st_size if dest.exists() else 0
-    if expected_size is not None and size != expected_size:
-        raise RuntimeError(f"incomplete download: {size}/{expected_size} bytes")
-    if expected_md5:
-        actual = _md5(dest)
-        if actual.lower() != expected_md5.lower():
-            raise RuntimeError(f"MD5 mismatch: {actual} != {expected_md5}")
+    _verify_download(dest, state)
 
 
 def _remux_to_audio(src: Path, dest: Path) -> None:
@@ -230,6 +260,27 @@ def _normalize_if_enabled(path: Path) -> Path:
     return path
 
 
+def _ytdlp_options(fmt: str, bv: str, work_dir: Path, cookie_file: str | None) -> dict:
+    """Build the yt-dlp option dict for one format attempt.
+
+    Bilibili's CDN answers a plain GET with 403 "Access Denied". A bounded
+    Range request is served, so force yt-dlp into its chunked mode
+    (``http_chunk_size`` makes it send ``Range: bytes=N-N+chunk``) and hand it
+    the headers the edge expects.
+    """
+    return {
+        "format": fmt,
+        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": AUDIO_FORMAT}],
+        "outtmpl": str(work_dir / bv),
+        "cookiefile": cookie_file,
+        "retries": 10,
+        "fragment_retries": 10,
+        "file_access_retries": 3,
+        "http_headers": dict(_CDN_HEADERS),
+        "http_chunk_size": _RANGE_BLOCK,
+    }
+
+
 def _download_audio_local(ref: "ChannelRef", bv: str, work_dir: Path) -> Path:
     """Download and extract ``bv``'s audio into ``work_dir``; return the .m4a.
 
@@ -240,35 +291,19 @@ def _download_audio_local(ref: "ChannelRef", bv: str, work_dir: Path) -> Path:
     url = bilibili_link_prefix + bv
     last_error: Exception | None = None
     cookie_file, is_temporary = materialize_cookie_file()
+    audio_path = work_dir / f"{bv}.{AUDIO_FORMAT}"
 
     try:
         for fmt in AUDIO_FORMAT_FALLBACKS:
             _remove_stale_partials(work_dir, bv)
-            opts = {
-                "format": fmt,
-                "postprocessors": [
-                    {"key": "FFmpegExtractAudio", "preferredcodec": AUDIO_FORMAT}
-                ],
-                "outtmpl": str(work_dir / bv),
-                "cookiefile": cookie_file,
-                "retries": 10,
-                "fragment_retries": 10,
-                "file_access_retries": 3,
-                # Bilibili's CDN answers a plain GET with 403 "Access Denied".
-                # A bounded Range request is served, so force yt-dlp into its
-                # chunked mode (``http_chunk_size`` makes it send
-                # ``Range: bytes=N-N+chunk``) and hand it the headers the edge
-                # expects.
-                "http_headers": dict(_CDN_HEADERS),
-                "http_chunk_size": _RANGE_BLOCK,
-            }
+            opts = _ytdlp_options(fmt, bv, work_dir, cookie_file)
             try:
                 with yt_dlp.YoutubeDL(opts) as ydl:  # pyright: ignore[reportArgumentType]
                     ydl.download([url])
                 if last_error is not None:
                     logger.warning(f"===> {bv}: succeeded with fallback format {fmt}")
                 _remove_stale_partials(work_dir, bv)
-                return _normalize_if_enabled(work_dir / f"{bv}.{AUDIO_FORMAT}")
+                return _normalize_if_enabled(audio_path)
             except DownloadError as e:
                 last_error = e
                 logger.warning(f"===> {bv}: format {fmt} failed, trying next: {str(e)[:120]}")
@@ -284,7 +319,7 @@ def _download_audio_local(ref: "ChannelRef", bv: str, work_dir: Path) -> Path:
         raise last_error from fallback_error  # type: ignore[misc]
     _remove_stale_partials(work_dir, bv)
     logger.warning(f"===> {bv}: succeeded via playurl mirror")
-    return _normalize_if_enabled(work_dir / f"{bv}.{AUDIO_FORMAT}")
+    return _normalize_if_enabled(audio_path)
 
 
 def download_audio(ref: "ChannelRef", bv: str, video_dir: PathLike) -> None:

@@ -347,6 +347,41 @@ def _scan_new_items(root: Root, sids: list[str], top_n: int = 5) -> list[str]:
     return items
 
 
+def _new_channel_fields(
+    root: Root, sids: list[str], uids: list[str], kinds: list[str]
+) -> dict[str, str]:
+    """Channel-level fields for rss/new.xml, taken from the first sid with a meta.json.
+
+    The merged feed has no channel of its own, so its author / cover / link are
+    borrowed from whichever collection actually has local metadata. When none
+    does the feed still renders — just without those fields.
+    """
+    first_index = next(
+        (
+            index
+            for index, sid in enumerate(sids)
+            if (_channel_dir(root, "new", sid) / "meta.json").is_file()
+        ),
+        None,
+    )
+    if first_index is None:
+        return {"author": "", "link": "", "image": ""}
+
+    first_sid = sids[first_index]
+    first_meta = _load_dict(_channel_dir(root, "new", first_sid) / "meta.json")
+    upper = first_meta.get("upper", {})
+    link = (
+        _channel_bilibili_link(uids[first_index], first_sid)
+        if kinds[first_index] == "season"
+        else _series_bilibili_link(uids[first_index], first_sid)
+    )
+    return {
+        "author": upper.get("name") or "Unknown",
+        "link": link,
+        "image": first_meta.get("cover") or upper.get("face", ""),
+    }
+
+
 def _new_xml(root: Root, sids: list[str], uids: list[str], kinds: list[str], top_n: int = 5) -> str:
     """Build the merged rss/new.xml.
 
@@ -356,44 +391,18 @@ def _new_xml(root: Root, sids: list[str], uids: list[str], kinds: list[str], top
     metadata.
     """
     items = _scan_new_items(root, sids, top_n=top_n)
-
-    first_index = next(
-        (
-            index
-            for index, sid in enumerate(sids)
-            if (_channel_dir(root, "new", sid) / "meta.json").is_file()
-        ),
-        None,
-    )
-    if first_index is not None:
-        first_meta = _load_dict(_channel_dir(root, "new", sids[first_index]) / "meta.json")
-        first_kind = kinds[first_index]
-        first_uid = uids[first_index]
-        author = first_meta.get("upper", {}).get("name") or "Unknown"
-        title = "最新视频合集"
-        description = title
-        link = (
-            _channel_bilibili_link(first_uid, sids[first_index])
-            if first_kind == "season"
-            else _series_bilibili_link(first_uid, sids[first_index])
-        )
-        image = first_meta.get("cover") or first_meta.get("upper", {}).get("face", "")
-    else:
-        author = ""
-        title = "最新视频合集"
-        description = title
-        link = ""
-        image = ""
+    fields = _new_channel_fields(root, sids, uids, kinds)
+    title = "最新视频合集"
 
     channel_string = Template(channel_template).substitute(
         {
             "atom_link": f"{RSS_URL_PREFIX}rss/new.xml",
-            "author": _xml_escape(author),
+            "author": _xml_escape(fields["author"]),
             "title": _xml_escape(title),
-            "description": _xml_escape(description),
-            "link": link,
+            "description": _xml_escape(title),
+            "link": fields["link"],
             "category": "",
-            "image": _xml_escape(image),
+            "image": _xml_escape(fields["image"]),
             "items": "\n".join(items),
         }
     )
