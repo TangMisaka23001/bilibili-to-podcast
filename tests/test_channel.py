@@ -3,26 +3,24 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
-
 from bilibili_api.exceptions import NetworkException, ResponseCodeException
 
-from bilibili_podcast.bilibili.retry import with_retry as _with_retry
 from bilibili_podcast.bilibili.channel import (
-    ChannelType,
     ChannelRef,
+    ChannelType,
     _api_type,
-    _order,
     _channel_dir,
+    _order,
     fetch_all,
     fetch_channel_meta,
     fetch_one,
     fetch_video_info,
     fetch_video_info_with_fallback,
 )
-
+from bilibili_podcast.bilibili.retry import with_retry as _with_retry
 
 SEASON_REF = ChannelRef(type=ChannelType.SEASON, uid="1", sid="10")
 SERIES_REF = ChannelRef(type=ChannelType.SERIES, uid="2", sid="20")

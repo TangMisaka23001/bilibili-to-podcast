@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from bilibili_podcast.config_loader import load_active_config, ConfigError
+from bilibili_podcast.config_loader import ConfigError, load_active_config
 
 
 def _write_yaml(tmp_path: Path, data: dict) -> Path:
