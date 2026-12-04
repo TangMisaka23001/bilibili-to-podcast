@@ -83,11 +83,34 @@ class StorePath:
     全部方法。业务代码只使用本接口，因此同一套代码可在两种后端上运行。
     """
 
-    name: str = ""
-    suffix: str = ""
-    stem: str = ""
+    @property
+    def name(self) -> str:
+        raise NotImplementedError
+
+    @property
+    def suffix(self) -> str:
+        raise NotImplementedError
+
+    @property
+    def stem(self) -> str:
+        raise NotImplementedError
+
+    @property
+    def parent(self) -> "StorePath":
+        raise NotImplementedError
 
     def __truediv__(self, other: str) -> "StorePath":
+        raise NotImplementedError
+
+    # 业务代码会对 ``iterdir()`` 的结果排序（按 key / 文件名），本地
+    # ``pathlib.Path`` 天然可比较，这里把比较协议显式声明出来。
+    def __lt__(self, other: Any) -> bool:
+        raise NotImplementedError
+
+    def __eq__(self, other: object) -> bool:
+        raise NotImplementedError
+
+    def __hash__(self) -> int:
         raise NotImplementedError
 
     def exists(self) -> bool:
@@ -236,11 +259,13 @@ class S3Path(StorePath):
         # 对象存储没有目录概念；空操作即可，保持接口一致。
         return None
 
-    def iterdir(self) -> list["S3Path"]:
-        return self.store.children(self.key)
+    # 返回类型与 ``StorePath`` 协议保持一致（``list`` 是不可变的协变位置，
+    # 声明成 ``list[S3Path]`` 会因不变性而无法覆盖基类）。
+    def iterdir(self) -> list[StorePath]:
+        return list(self.store.children(self.key))
 
-    def glob(self, pattern: str) -> list["S3Path"]:
-        return self.store.glob(self.key, pattern)
+    def glob(self, pattern: str) -> list[StorePath]:
+        return list(self.store.glob(self.key, pattern))
 
     def unlink(self, missing_ok: bool = False) -> None:
         if self.store.object_size(self.key) is None:
@@ -639,6 +664,30 @@ def is_remote(path: Any) -> bool:
     return isinstance(path, S3Path)
 
 
+def as_local_path(path: Any) -> Path:
+    """把本地后端的路径句柄还原成真实 ``pathlib.Path``。
+
+    ``StorePath`` 是 ``S3Path`` 的基类，``isinstance`` 判否并不能让 mypy 把
+    ``Path | StorePath`` 收窄成 ``Path``，所以需要一个显式的转换入口。
+    对象存储后端没有本地路径，直接抛 ``TypeError``——调用方都先判过
+    ``is_remote``，抛错只会在后端接入出错时暴露。
+    """
+    if isinstance(path, S3Path):
+        raise TypeError(f"not a local path: {path!r}")
+    return Path(path)
+
+
+def children_of(target: Any) -> list[Path | StorePath]:
+    """列出目录下的直接子项，两种后端统一返回 ``list``。
+
+    ``pathlib.Path.iterdir()`` 是生成器、``StorePath.iterdir()`` 返回 list，
+    两者做 union 时 mypy 只能推成 ``object``，调用方随之丢失 ``name`` /
+    ``is_dir`` 的类型信息。统一成 list 后类型即 ``Path | StorePath``，
+    也便于直接 ``sorted()``。
+    """
+    return list(target.iterdir())
+
+
 def _content_type_for(key: str) -> str:
     """按 key 推导 Content-Type。
 
@@ -760,8 +809,10 @@ __all__ = [
     "Store",
     "StoreError",
     "StorePath",
+    "as_local_path",
     "as_root",
     "build_store",
+    "children_of",
     "is_remote",
     "remove_tree",
     "resolve_backend",

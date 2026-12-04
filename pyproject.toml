@@ -26,6 +26,9 @@ dependencies = [
 dev = [
     "pytest>=9",
     "moto[s3]>=5",
+    "pytest-cov>=7",
+    "ruff>=0.17",
+    "mypy>=2.4",
 ]
 
 [project.scripts]
@@ -44,3 +47,38 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 bilibili_podcast = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# 规则集显式锁定：ruff 0.17 在无配置时会启用 409 条规则，其中 BLE001（禁止
+# `except Exception`）等与本项目「单个视频/合集失败不中断整轮」的有意容错
+# 设计冲突。这里选用官方推荐基线 E4/E7/E9/F，加上导入排序、pyupgrade、
+# bugbear、simplify 与 ruff 自身规则；不排除任何已启用的规则。
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    # RUF001/002/003 检测「形似 ASCII 的非 ASCII 字符」以防代码歧义。本项目
+    # 注释、日志与 README 全中文，全角标点（、，（）：）是正常书写，不适用。
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# 测试里的 assert 常量、重复定义是为了可读性而保留的。
+"tests/*" = ["RUF012"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "src"
+explicit_package_bases = true
+namespace_packages = true
+ignore_missing_imports = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+# vendored 的 bilibili-api fork 与 yt-dlp / schedule 都没有类型信息。
+module = ["bilibili_api.*", "yt_dlp.*", "schedule.*"]
+ignore_missing_imports = true

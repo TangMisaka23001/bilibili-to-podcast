@@ -17,7 +17,7 @@ from bilibili_podcast.bilibili.credential import load_credential, materialize_co
 from bilibili_podcast.bilibili.loudness import normalize_loudness
 from bilibili_podcast.config import AUDIO_FORMAT, bilibili_link_prefix
 from bilibili_podcast.logger import get_logger
-from bilibili_podcast.store import StorePath, is_remote, stage_for
+from bilibili_podcast.store import StorePath, as_local_path, is_remote, stage_for
 
 if TYPE_CHECKING:
     from bilibili_podcast.bilibili.channel import ChannelRef
@@ -294,8 +294,10 @@ def download_audio(ref: "ChannelRef", bv: str, video_dir: PathLike) -> None:
     对象存储后端：yt-dlp / ffmpeg 必须拿到真实本地文件，所以先在临时工作
     目录里下载与转码，再把成品 .m4a 上传回 ``video_dir``。
     """
+    # ``is_remote`` 收 Any 返回 bool，mypy 无法据此把 ``PathLike`` 收窄成
+    # ``Path``，所以走显式转换入口。
     if not is_remote(video_dir):
-        _download_audio_local(ref, bv, Path(video_dir))
+        _download_audio_local(ref, bv, as_local_path(video_dir))
         return
 
     with stage_for(video_dir) as stage:

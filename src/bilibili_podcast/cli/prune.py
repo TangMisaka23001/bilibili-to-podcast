@@ -192,13 +192,15 @@ def main(argv: list[str] | None = None) -> int:
                     )
         return 0
 
+    # dry-run 分支里 ``orphans`` 是 list，删除分支里是 dict；两处作用域不同，
+    # 复用同名变量会让 mypy 按首次推断的类型报错，这里用不同名字区分。
     deleted = _do_prune(output_root, sids_by_kind)
-    orphans = _prune_orphan_feeds(output_root, sids_by_kind)
+    orphan_feeds = _prune_orphan_feeds(output_root, sids_by_kind)
     for kind in _KINDS:
         print(f"deleted ({kind}): {deleted[kind]}")
     for kind in ("season", "series"):
-        if orphans[kind]:
-            print(f"deleted (orphan {kind} feeds): {sorted(orphans[kind])}")
+        if orphan_feeds[kind]:
+            print(f"deleted (orphan {kind} feeds): {sorted(orphan_feeds[kind])}")
     return 0
 
 

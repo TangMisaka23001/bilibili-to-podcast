@@ -6,6 +6,7 @@ module-level variables. The active `season` / `series` collection lists are
 resolved by bilibili_podcast.config_loader from `sources.json`.
 """
 import os
+from typing import Any
 
 from bilibili_podcast.logger import get_logger
 
@@ -19,7 +20,7 @@ SECRET_KEY = ""
 ENDPOINT_URL = ""
 BUCKET_NAME = ""
 PORT = 8000
-config = {}
+config: dict[str, Any] = {}
 
 #: Normalize freshly downloaded audio to the podcast loudness reference.
 #: Existing episodes keep the loudness they were published with, so this only

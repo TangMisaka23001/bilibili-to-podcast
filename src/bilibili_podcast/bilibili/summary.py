@@ -32,7 +32,7 @@ from bilibili_podcast.bilibili.credential import load_credential
 from bilibili_podcast.bilibili.retry import with_retry
 from bilibili_podcast.config import bilibili_link_prefix
 from bilibili_podcast.logger import get_logger
-from bilibili_podcast.store import StorePath, is_remote, stage_for
+from bilibili_podcast.store import StorePath, as_local_path, is_remote, stage_for
 
 logger = get_logger()
 
@@ -345,7 +345,9 @@ def embed_chapters(video_dir: PathLike, bv: str, audio_format: str) -> bool:
     if marker.is_file() and marker.read_text(encoding="utf-8").strip() == digest:
         return False
 
-    if is_remote(video_dir):
+    # ``is_remote`` 收 Any 返回 bool，mypy 无法据此把 ``audio`` 收窄成
+    # ``Path``，所以走显式转换入口。
+    if is_remote(audio):
         # 对象存储：拉音频到本地工作目录 → remux → 传回同一个 key。
         with stage_for(video_dir) as stage:
             try:
@@ -361,7 +363,7 @@ def embed_chapters(video_dir: PathLike, bv: str, audio_format: str) -> bool:
                 logger.error(f"===> {bv}: cannot upload audio with chapters: {e}")
                 return False
     else:
-        if not _embed_chapters_local(Path(audio), summary, bv):
+        if not _embed_chapters_local(as_local_path(audio), summary, bv):
             return False
 
     marker.write_text(digest, encoding="utf-8")

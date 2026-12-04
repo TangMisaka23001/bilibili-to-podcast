@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from bilibili_podcast.config_loader import add_backend_argument, load_yaml_config
-from bilibili_podcast.store import is_remote, resolve_root
+from bilibili_podcast.store import S3Path, resolve_root
 
 _SUBDIRS = ("bilibili-season", "bilibili-series", "bilibili-new", "rss")
 
@@ -60,7 +60,7 @@ def _remote_size(store: Any, prefix: str) -> int:
     return sum(store.list_objects(prefix).values())
 
 
-def report(output_root: str | Path = "output") -> None:
+def report(output_root: str | Path | S3Path = "output") -> None:
     """打印根目录与各子目录的体积。
 
     本地模式的输出格式保持与改造前逐字节一致；远端模式量的是桶里的对象
@@ -69,7 +69,7 @@ def report(output_root: str | Path = "output") -> None:
     本地传本地路径，远端传 ``resolve_root()`` 给出的 ``S3Path``——由根的
     类型决定走哪条分支，所以这里不另设 backend 参数（免得两者打架）。
     """
-    if is_remote(output_root):
+    if isinstance(output_root, S3Path):
         root = output_root
         label = _remote_label(root)
         if not root.exists():
@@ -83,16 +83,16 @@ def report(output_root: str | Path = "output") -> None:
                 print(f"  {sub}/: {_humanize(size)}")
         return
 
-    root = Path(output_root)
-    if not root.is_dir():
+    local_root = Path(output_root)
+    if not local_root.is_dir():
         print(f"{output_root}/ not found")
         return
 
-    total = _dir_size(root)
+    total = _dir_size(local_root)
     print(f"{output_root}/  total: {_humanize(total)}")
 
     for sub in _SUBDIRS:
-        p = root / sub
+        p = local_root / sub
         if p.is_dir():
             print(f"  {sub}/: {_humanize(_dir_size(p))}")
 
@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
 
     config = load_yaml_config(args.config)
     root = resolve_root(config, args.output_root, args.backend)
-    if is_remote(root):
+    if isinstance(root, S3Path):
         report(root)
     else:
         # 本地模式仍传原始字符串：``output_root`` 原样打印才能保证输出与

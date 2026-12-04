@@ -25,7 +25,7 @@ from bilibili_podcast.bilibili.meta import (
 )
 from bilibili_podcast.bilibili.retry import with_retry as _with_retry
 from bilibili_podcast.logger import get_logger
-from bilibili_podcast.store import StorePath, remove_tree
+from bilibili_podcast.store import StorePath, children_of, remove_tree
 
 logger = get_logger()
 
@@ -241,7 +241,7 @@ def fetch_new(ref: ChannelRef, output_root: PathLike, top_n: int = 5) -> None:
     top_bvs = {v["bvid"] for v in sorted_videos[:top_n]}
 
     # Prune any bv directory not in the new top-N
-    for entry in sorted(channel_dir.iterdir()):
+    for entry in sorted(children_of(channel_dir), key=lambda p: p.name):
         if entry.name in top_bvs or not entry.is_dir():
             continue
         try:
