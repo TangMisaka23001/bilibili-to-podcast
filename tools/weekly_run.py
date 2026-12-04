@@ -355,28 +355,14 @@ def _cleanup(directory: Path) -> None:
     directory.rmdir()
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--root", default=str(HERE.parent))
-    parser.add_argument("--keep-snapshots", action="store_true")
-    args = parser.parse_args(argv)
+def _run_pipeline(root: Path) -> tuple[int, str, bool, float]:
+    """Run ``start.sh`` and return ``(returncode, log_text, timed_out, elapsed)``.
 
-    root = Path(args.root).resolve()
-    reports = root / "reports"
-    reports.mkdir(exist_ok=True)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    log_path = reports / f"run-{stamp}.log"
-    diff_path = reports / f"rss-diff-{stamp}.txt"
-    before_dir = reports / f"rss-before-{stamp}"
-    after_dir = reports / f"rss-after-{stamp}"
-
-    # The feeds may live in object storage, so the snapshot has to follow the
-    # configured backend instead of assuming a local ``output/rss`` directory.
-    # The root is resolved again for the second snapshot: the object store
-    # caches its listing, so a reused handle would hand back the "before"
-    # listing again and hide every change.
-    _snapshot(_rss_root(root), before_dir)
-
+    ``stderr`` is folded into ``stdout`` on purpose: one stream keeps the stage
+    markers in the order they actually happened, which ``_split_stages`` relies on.
+    A timeout is reported as exit code 124 (the shell convention) with the
+    partial output kept, so the diff and the verdict still have something to read.
+    """
     print(f"[weekly_run] running start.sh in {root} …", flush=True)
     started = time.time()
     timed_out = False
@@ -399,10 +385,11 @@ def main(argv: list[str] | None = None) -> int:
         raw = exc.stdout or ""
         log_text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
         log_text += f"\n[weekly_run] timeout after {RUN_TIMEOUT_SEC}s\n"
-    elapsed = time.time() - started
-    log_path.write_text(log_text, encoding="utf-8")
+    return returncode, log_text, timed_out, time.time() - started
 
-    _snapshot(_rss_root(root), after_dir)
+
+def _write_diff(before_dir: Path, after_dir: Path, diff_path: Path) -> str:
+    """Diff the two snapshots with the companion tool and return the report text."""
     diff_proc = subprocess.run(
         [sys.executable, str(DIFF_TOOL), str(before_dir), str(after_dir)],
         capture_output=True,
@@ -410,46 +397,110 @@ def main(argv: list[str] | None = None) -> int:
     )
     diff_text = diff_proc.stdout or ""
     diff_path.write_text(diff_text, encoding="utf-8")
+    return diff_text
 
+
+def _prepare_reports(root: Path) -> tuple[Path, Path, Path, Path]:
+    """Create ``reports/`` and return ``(log, diff, before, after)`` paths.
+
+    One timestamp for all four keeps a single run's artefacts together in a
+    directory listing.
+    """
+    reports = root / "reports"
+    reports.mkdir(exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    return (
+        reports / f"run-{stamp}.log",
+        reports / f"rss-diff-{stamp}.txt",
+        reports / f"rss-before-{stamp}",
+        reports / f"rss-after-{stamp}",
+    )
+
+
+def _diagnose(log_text: str, returncode: int) -> dict[str, Any]:
+    """Work out what failed and why, keyed the way the summary expects it.
+
+    Only a failing stage is worth classifying: a healthy run still logs
+    recoverable yt-dlp warnings, and those are not "the pipeline failed".
+    A traceback anywhere in a failing stage means our code is at fault even if
+    the same stage also logged a network hiccup — ``_verdict`` handles that
+    ordering.  Stages may exit 0 while individual episodes fail, so the stage
+    summary alone cannot tell whether the round was really complete.
+    """
     codes = _stage_codes(log_text)
     failed_stages = {name: code for name, code in codes.items() if code != 0}
     stage_logs = _split_stages(log_text)
-
-    # Only a failing stage is worth classifying. A healthy run still logs
-    # recoverable yt-dlp warnings, and those are not "the pipeline failed".
     failed_logs = "\n".join(
         stage_logs.get(name, "") for name in failed_stages
     ) if failed_stages else ""
     buckets = _classify(failed_logs)
-
-    # A traceback anywhere in a failing stage means our code is at fault, even
-    # if the same stage also logged a network hiccup — _verdict() handles that
-    # ordering.
-    #
-    # Stages are allowed to exit 0 while individual episodes fail, so the
-    # stage summary alone cannot tell whether the round was really complete.
     task_failures = _task_failures(log_text)
     dependency_issues = _dependency_issues(log_text)
-
     ok, verdict = _verdict(
         returncode, failed_stages, buckets, task_failures, dependency_issues
     )
-
-    summary = {
+    return {
         "ok": ok,
         "exit_code": returncode,
-        "timed_out": timed_out,
-        "elapsed_sec": round(elapsed, 1),
         "stage_codes": codes,
         "failed_stages": failed_stages,
-        "log": str(log_path),
-        "diff": str(diff_path),
         "cookie_issues": buckets["cookie"],
         "network_issues": buckets["network"],
         "code_issues": buckets["code"],
         "dependency_issues": dependency_issues,
         "task_failures": task_failures,
         "verdict": verdict,
+    }
+
+
+def _print_summary(summary: dict[str, Any], elapsed: float) -> None:
+    """Print the human-readable header lines, then the JSON the agent reads."""
+    print(f"[weekly_run] exit={summary['exit_code']} elapsed={elapsed:.0f}s")
+    print(f"[weekly_run] stages: {summary['stage_codes']}")
+    print(f"[weekly_run] log: {summary['log']}")
+    print(f"[weekly_run] diff: {summary['diff']}")
+    print("--- SUMMARY_JSON ---")
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", default=str(HERE.parent))
+    parser.add_argument("--keep-snapshots", action="store_true")
+    args = parser.parse_args(argv)
+
+    root = Path(args.root).resolve()
+    log_path, diff_path, before_dir, after_dir = _prepare_reports(root)
+
+    # The feeds may live in object storage, so the snapshot has to follow the
+    # configured backend instead of assuming a local ``output/rss`` directory.
+    # The root is resolved again for the second snapshot: the object store
+    # caches its listing, so a reused handle would hand back the "before"
+    # listing again and hide every change.
+    _snapshot(_rss_root(root), before_dir)
+
+    returncode, log_text, timed_out, elapsed = _run_pipeline(root)
+    log_path.write_text(log_text, encoding="utf-8")
+
+    _snapshot(_rss_root(root), after_dir)
+    diff_text = _write_diff(before_dir, after_dir, diff_path)
+
+    diagnosis = _diagnose(log_text, returncode)
+    summary = {
+        "ok": diagnosis["ok"],
+        "exit_code": diagnosis["exit_code"],
+        "timed_out": timed_out,
+        "elapsed_sec": round(elapsed, 1),
+        "stage_codes": diagnosis["stage_codes"],
+        "failed_stages": diagnosis["failed_stages"],
+        "log": str(log_path),
+        "diff": str(diff_path),
+        "cookie_issues": diagnosis["cookie_issues"],
+        "network_issues": diagnosis["network_issues"],
+        "code_issues": diagnosis["code_issues"],
+        "dependency_issues": diagnosis["dependency_issues"],
+        "task_failures": diagnosis["task_failures"],
+        "verdict": diagnosis["verdict"],
         "diff_text": diff_text,
         "log_tail": log_text.splitlines()[-40:],
     }
@@ -458,12 +509,7 @@ def main(argv: list[str] | None = None) -> int:
         _cleanup(before_dir)
         _cleanup(after_dir)
 
-    print(f"[weekly_run] exit={returncode} elapsed={elapsed:.0f}s")
-    print(f"[weekly_run] stages: {codes}")
-    print(f"[weekly_run] log: {log_path}")
-    print(f"[weekly_run] diff: {diff_path}")
-    print("--- SUMMARY_JSON ---")
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    _print_summary(summary, elapsed)
     return 0
 
 
