@@ -107,6 +107,53 @@ def _episode_line(key: str, episode: dict) -> str:
     return f"  - [{date}] {title}（{key}）"
 
 
+def _report_feed(rel: Path, before: dict | None, after: dict | None) -> tuple[int, int, int]:
+    """Print one feed's diff and return its (added, removed, changed) counts.
+
+    A feed whose "after" snapshot failed to parse contributes no counts — the
+    comparison is meaningless when one side is unreadable.
+    """
+    if before is None:
+        print(f"### {rel} · 新增 feed")
+    elif after is None:
+        print(f"### {rel} · feed 已消失")
+    else:
+        print(f"### {rel} · {after['title'] or before['title']}")
+
+    if before and before.get("error"):
+        print(f"  ⚠ 运行前解析失败：{before['error']}")
+    if after and after.get("error"):
+        print(f"  ⚠ 运行后解析失败：{after['error']}")
+        print()
+        return 0, 0, 0
+
+    before_items = before["items"] if before else {}
+    after_items = after["items"] if after else {}
+    added = [k for k in after_items if k not in before_items]
+    removed = [k for k in before_items if k not in after_items]
+    changed = [k for k in after_items if k in before_items
+               and _changes(before_items[k], after_items[k])]
+
+    if added:
+        print(f"  新增 {len(added)} 集")
+        for key in added:
+            print(_episode_line(key, after_items[key]))
+    if removed:
+        print(f"  删除 {len(removed)} 集")
+        for key in removed:
+            print(_episode_line(key, before_items[key]))
+    if changed:
+        print(f"  变更 {len(changed)} 集")
+        for key in changed:
+            fields = "、".join(_changes(before_items[key], after_items[key]))
+            print(f"  - [{after_items[key]['date'] or '日期未知'}] "
+                  f"{after_items[key]['title'] or key}（{key}）→ {fields}")
+    if not added and not removed and not changed:
+        print("  无变化")
+    print()
+    return len(added), len(removed), len(changed)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
         print("usage: rss_diff.py BEFORE_DIR AFTER_DIR", file=sys.stderr)
@@ -125,49 +172,10 @@ def main(argv: list[str]) -> int:
     for rel in all_keys:
         before = _parse(before_files[rel]) if rel in before_files else None
         after = _parse(after_dir / rel) if rel in after_files else None
-
-        if before is None:
-            print(f"### {rel} · 新增 feed")
-        elif after is None:
-            print(f"### {rel} · feed 已消失")
-        else:
-            print(f"### {rel} · {after['title'] or before['title']}")
-
-        if before and before.get("error"):
-            print(f"  ⚠ 运行前解析失败：{before['error']}")
-        if after and after.get("error"):
-            print(f"  ⚠ 运行后解析失败：{after['error']}")
-            print()
-            continue
-
-        before_items = before["items"] if before else {}
-        after_items = after["items"] if after else {}
-        added = [k for k in after_items if k not in before_items]
-        removed = [k for k in before_items if k not in after_items]
-        changed = [k for k in after_items if k in before_items
-                   and _changes(before_items[k], after_items[k])]
-
-        total_new += len(added)
-        total_removed += len(removed)
-        total_changed += len(changed)
-
-        if added:
-            print(f"  新增 {len(added)} 集")
-            for key in added:
-                print(_episode_line(key, after_items[key]))
-        if removed:
-            print(f"  删除 {len(removed)} 集")
-            for key in removed:
-                print(_episode_line(key, before_items[key]))
-        if changed:
-            print(f"  变更 {len(changed)} 集")
-            for key in changed:
-                fields = "、".join(_changes(before_items[key], after_items[key]))
-                print(f"  - [{after_items[key]['date'] or '日期未知'}] "
-                      f"{after_items[key]['title'] or key}（{key}）→ {fields}")
-        if not added and not removed and not changed:
-            print("  无变化")
-        print()
+        new, removed, changed = _report_feed(rel, before, after)
+        total_new += new
+        total_removed += removed
+        total_changed += changed
 
     print(f"合计：新增 {total_new} 集，删除 {total_removed} 集，变更 {total_changed} 集")
     return 0
