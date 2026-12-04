@@ -6,7 +6,6 @@ import yaml
 
 from bilibili_podcast.extract_url import parse_sources, to_legacy_config
 
-
 EXIT_OK = 0
 EXIT_GENERAL = 1
 EXIT_CONFLICT = 4

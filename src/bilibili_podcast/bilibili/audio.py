@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 
 import requests
 import yt_dlp
-from yt_dlp.utils import DownloadError
 from bilibili_api import video as video_api
+from yt_dlp.utils import DownloadError
 
 from bilibili_podcast import config as _config
 from bilibili_podcast.bilibili.credential import load_credential, materialize_cookie_file

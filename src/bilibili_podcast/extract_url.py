@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from typing import Literal, cast
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, urlparse
 
 
 @dataclass(frozen=True)
