@@ -397,13 +397,23 @@ def test_with_retry_retries_service_unavailable():
     assert len(calls) == 2
 
 
-def test_fetch_all_keeps_going_when_one_channel_fails(tmp_path: Path):
-    """单个合集拉取失败不应该中断整轮 fetch。"""
+def test_fetch_all_keeps_going_when_one_channel_fails(tmp_path: Path, caplog):
+    """单个合集拉取失败不应该中断整轮 fetch。
+
+    不抛异常只是最低要求：后面的合集必须仍然被处理，失败的合集必须留下
+    日志，否则「不中断」会退化成「静默跳过」或「只跑第一个」。
+    """
     refs = [SEASON_REF, SERIES_REF]
+    attempted = []
 
     def fake_fetch(ref, _output_root):
+        attempted.append(ref)
         if ref is SEASON_REF:
             raise RuntimeError("-503 服务暂不可用")
 
     with patch("bilibili_podcast.bilibili.channel.fetch_one", side_effect=fake_fetch):
         fetch_all(refs, output_root=tmp_path)  # 不应抛异常
+
+    assert attempted == [SEASON_REF, SERIES_REF]
+    assert "failed to fetch channel season/10" in caplog.text
+    assert "-503 服务暂不可用" in caplog.text
