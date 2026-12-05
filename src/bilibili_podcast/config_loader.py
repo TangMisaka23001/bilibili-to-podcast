@@ -66,11 +66,21 @@ def add_backend_argument(parser: argparse.ArgumentParser) -> None:
 
 
 def _read_yaml(config_path: Path) -> dict:
-    """读 config.yaml；文件不存在时返回空 dict。"""
+    """读 config.yaml；文件不存在时返回空 dict。
+
+    语法错误与编码错误一律收敛成 ``ConfigError``：配置文件是用户手工编辑的，
+    缩进错一个 tab、或用 latin-1 保存，都不该让调用方看到 YAML 库或解码器
+    的 traceback。``yaml.YAMLError`` 覆盖 ``ParserError`` 与 ``ScannerError``。
+    """
     if not config_path.exists():
         return {}
-    with config_path.open("r", encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
+    try:
+        with config_path.open("r", encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+    except yaml.YAMLError as e:
+        raise ConfigError(f"config file is not valid YAML: {config_path}: {e}") from e
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"config file is not valid UTF-8: {config_path}: {e}") from e
     if not isinstance(data, dict):
         raise ConfigError(f"config file must be a mapping: {config_path}")
     return data

@@ -15,6 +15,7 @@ import json
 import pytest
 
 from bilibili_podcast.cli import fetch, gen_index, rss_cmd, size, summarize, sync
+from bilibili_podcast.config_loader import ConfigError, load_yaml_config
 
 #: 这些入口读取 sources.json，文件缺失即 ``ConfigError``。
 _ACTIVE_CONFIG_ENTRIES = (fetch, rss_cmd, summarize, gen_index, sync)
@@ -79,3 +80,81 @@ def test_size_still_accepts_missing_config(tmp_path, capsys):
     assert exit_code == 0
     out = capsys.readouterr()
     assert "error:" not in (out.out + out.err)
+
+
+#: 语法层面坏掉的 YAML —— 缩进错一个 tab、未闭合的 flow 序列都是手工编辑的常见结果。
+_BROKEN_YAML = {
+    "flow 未闭合": "a: [unclosed\n  b: {\n",
+    "tab 缩进": "a:\n\t- 1\n",
+}
+
+
+@pytest.mark.parametrize("content", _BROKEN_YAML.values(), ids=list(_BROKEN_YAML))
+def test_broken_yaml_surfaces_as_config_error(content, tmp_path):
+    """YAML 语法错误归入 ConfigError，而非让 yaml 库的异常冒到解释器。
+
+    ``_read_yaml`` 早已为「顶层非映射」抛 ConfigError，语法错误只是漏掉的一类；
+    同模块 ``load_active_config`` 也已把 ``parse_sources`` 的 ValueError 转成
+    ConfigError。异常类型统一后，八个入口的 ``except ConfigError`` 才真正覆盖
+    「配置文件写坏了」这一整类用户错误。
+    """
+    path = tmp_path / "config.yaml"
+    path.write_text(content, encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="not valid YAML") as excinfo:
+        load_yaml_config(path)
+
+    # 原始 yaml 错误的定位信息必须保留 —— 用户要靠它找出缩进错在哪一行，
+    # 只说「不是合法 YAML」等于没给可操作信息。
+    assert str(path) in str(excinfo.value)
+    assert "line" in str(excinfo.value) or "column" in str(excinfo.value), (
+        f"original yaml location detail was dropped: {excinfo.value}"
+    )
+
+
+def test_non_utf8_config_surfaces_as_config_error(tmp_path):
+    """用 latin-1 保存的 config.yaml 归入 ConfigError，而非 UnicodeDecodeError。"""
+    path = tmp_path / "config.yaml"
+    path.write_bytes(b"RSS_URL_PREFIX: \xff\xfe\n")
+
+    with pytest.raises(ConfigError, match="not valid UTF-8"):
+        load_yaml_config(path)
+
+
+def test_broken_yaml_reaches_cli_as_single_line(tmp_path, capsys):
+    """端到端：坏 YAML 走完整个入口，得到单行 ``error:`` 而非 traceback。
+
+    这是本轮改动的用户可见目标 —— 八个入口的 ``except ConfigError`` 早已就位，
+    只差让坏 YAML 也能命中它。
+    """
+    (tmp_path / "config.yaml").write_text("a: [unclosed\n  b: {\n", encoding="utf-8")
+
+    exit_code = fetch.main(
+        ["--config", str(tmp_path / "config.yaml"), "--output-root", str(tmp_path / "out")]
+    )
+
+    assert exit_code == 1
+    out = capsys.readouterr()
+    message = (out.out + out.err).strip()
+    assert message.startswith("error: "), f"expected a single readable line, got: {message!r}"
+    assert "not valid YAML" in message
+    assert "Traceback" not in message
+
+
+def test_readable_yaml_is_still_parsed(tmp_path):
+    """回归护栏：合法 YAML 与几个边界形态的解析结果不变。
+
+    ``or {}`` 让空文件与纯注释返回空 dict；``a:`` 值为 None 属合法 YAML。
+    这三种一旦被误拦，``b2p-size`` 之类不要求 sources.json 的入口会从
+    rc=0 变成 rc=1。
+    """
+    for content, expected in (
+        ("", {}),
+        ("# nothing\n", {}),
+        ("null\n", {}),
+        ("a: 1\n", {"a": 1}),
+        ("a:\n", {"a": None}),
+    ):
+        path = tmp_path / "config.yaml"
+        path.write_text(content, encoding="utf-8")
+        assert load_yaml_config(path) == expected, f"regression for {content!r}"
