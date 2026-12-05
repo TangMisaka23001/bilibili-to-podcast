@@ -20,7 +20,7 @@ from bilibili_podcast.bilibili.summary import (
     summarize_video,
 )
 from bilibili_podcast.config import AUDIO_FORMAT
-from bilibili_podcast.config_loader import add_backend_argument, load_active_config
+from bilibili_podcast.config_loader import ConfigError, add_backend_argument, load_active_config
 from bilibili_podcast.logger import get_logger
 from bilibili_podcast.store import resolve_root
 
@@ -82,7 +82,11 @@ def _summarize_one(video_dir: Any, *, force: bool, retry_days: int) -> bool | No
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
 
-    config = load_active_config(args.config)
+    try:
+        config = load_active_config(args.config)
+    except ConfigError as e:
+        print(f"error: {e}")
+        return 1
     root = resolve_root(config, args.output_root, args.backend) / "bilibili-new"
     if not root.is_dir():
         logger.info(f"===> {root} not found, nothing to summarize")

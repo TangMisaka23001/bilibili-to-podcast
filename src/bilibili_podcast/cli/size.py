@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from bilibili_podcast.config_loader import add_backend_argument, load_yaml_config
+from bilibili_podcast.config_loader import ConfigError, add_backend_argument, load_yaml_config
 from bilibili_podcast.store import S3Path, resolve_root
 
 _SUBDIRS = ("bilibili-season", "bilibili-series", "bilibili-new", "rss")
@@ -104,7 +104,11 @@ def main(argv: list[str] | None = None) -> int:
     add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    config = load_yaml_config(args.config)
+    try:
+        config = load_yaml_config(args.config)
+    except ConfigError as e:
+        print(f"error: {e}")
+        return 1
     root = resolve_root(config, args.output_root, args.backend)
     if isinstance(root, S3Path):
         report(root)

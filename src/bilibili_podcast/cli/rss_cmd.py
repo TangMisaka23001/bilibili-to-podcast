@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from bilibili_podcast.config_loader import add_backend_argument, load_active_config
+from bilibili_podcast.config_loader import ConfigError, add_backend_argument, load_active_config
 from bilibili_podcast.rss import generate
 from bilibili_podcast.store import resolve_root
 
@@ -22,7 +22,11 @@ def main(argv: list[str] | None = None) -> int:
     add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    config = load_active_config(args.config)
+    try:
+        config = load_active_config(args.config)
+    except ConfigError as e:
+        print(f"error: {e}")
+        return 1
     root = resolve_root(config, args.output_root, args.backend)
     generate(config, output_root=root, top_n=args.new_top_n)
     return 0

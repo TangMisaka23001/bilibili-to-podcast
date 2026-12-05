@@ -10,7 +10,7 @@ from bilibili_podcast.bilibili.channel import (
     fetch_all,
     fetch_all_new,
 )
-from bilibili_podcast.config_loader import add_backend_argument, load_active_config
+from bilibili_podcast.config_loader import ConfigError, add_backend_argument, load_active_config
 from bilibili_podcast.store import resolve_root
 
 
@@ -38,7 +38,11 @@ def main(argv: list[str] | None = None) -> int:
     add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    config = load_active_config(args.config)
+    try:
+        config = load_active_config(args.config)
+    except ConfigError as e:
+        print(f"error: {e}")
+        return 1
     output_root = resolve_root(config, args.output_root, args.backend)
 
     # `all` — fetch every video, full pipeline (season + series).
