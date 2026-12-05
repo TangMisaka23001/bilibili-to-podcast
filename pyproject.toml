@@ -51,6 +51,11 @@ bilibili_podcast = ["py.typed"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# SKILL.md 是给人读的文档，不是随包发布的代码：ruff 0.17 会重排其中 Python
+# 代码块的引号与折行（例如把对照示例 `class A(str, Enum)` 展开成多行），
+# 改动会落到示例语义上而非代码质量上，因此显式排除这 2 个文件。
+# 只排除 SKILL.md 本身，不排除整个 skills/：将来该目录下若出现 .py，仍受检查。
+extend-exclude = ["skills/*/SKILL.md"]
 
 [tool.ruff.lint]
 # 规则集显式锁定：ruff 0.17 在无配置时会启用 409 条规则，其中 BLE001（禁止
