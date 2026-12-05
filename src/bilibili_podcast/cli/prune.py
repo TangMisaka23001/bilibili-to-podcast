@@ -113,15 +113,23 @@ def _prune_orphan_feeds(
 
 
 def _do_prune(output_root: Any, sids_by_kind: dict[str, set[str]]) -> dict[str, list[str]]:
+    """删除不在 keep 里的合集目录，返回 ``{kind: [真正删掉的 sid]}``。
+
+    删不掉的 sid 不进返回值：``deleted`` 是「已经不在磁盘上」的承诺，
+    把失败项算进去会让调用方以为空间已释放、下轮不再重试。失败已经记进
+    warning 日志，整轮继续。
+    """
     deleted: dict[str, list[str]] = {}
     for kind in _KINDS:
-        names, paths = _scan(output_root, kind, sids_by_kind[kind])
+        _names, paths = _scan(output_root, kind, sids_by_kind[kind])
+        removed: list[str] = []
         for p in paths:
             try:
                 remove_tree(p)
             except Exception as e:  # 单个目录删不掉不该中断整轮
                 logger.warning(f"===> failed to prune {p}: {e}")
                 continue
+            removed.append(p.name)
             # 合集没了，它的 feed 也失去了意义（里面的 episode 全部 404）。
             # new 合集共用 rss/new.xml，不能按 sid 删。
             if kind in ("season", "series"):
@@ -132,7 +140,7 @@ def _do_prune(output_root: Any, sids_by_kind: dict[str, set[str]]) -> dict[str, 
                         logger.info(f"===> pruned stale feed {feed}")
                 except Exception as e:  # 单个 stale feed 删不掉不该中断整轮
                     logger.warning(f"===> failed to prune feed {feed}: {e}")
-        deleted[kind] = names
+        deleted[kind] = removed
     return deleted
 
 
