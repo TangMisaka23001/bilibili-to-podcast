@@ -9,6 +9,7 @@ import pytest
 from moto import mock_aws
 
 from bilibili_podcast.storage import _cache_control, _content_type, make_s3_client, sync
+from bilibili_podcast.storage._sync import _walk_local_keys
 
 
 @pytest.fixture
@@ -185,3 +186,44 @@ def test_sync_deletes_stale_intermediate_objects(s3, tmp_path: Path):
     result = sync(str(tmp_path), "bucket", s3)
 
     assert result.deleted == ["a/BV1.30216.m4s"]
+
+
+def test_walk_local_keys_reports_unreadable_files(tmp_path: Path):
+    """stat 失败的文件必须被报告，而不是从 sizes 里静默消失。
+
+    sizes 里缺的 key 与「文件已删除」不可区分，而 sync 会删除远端独有的 key，
+    所以静默丢弃会把一次 stat 失败变成一次远端删除。
+    """
+    _write(tmp_path, "a.txt", b"ok")
+    # 断链符号链接：os.walk 把它列进 files，getsize 跟随链接时真实抛 OSError。
+    (tmp_path / "b.txt").symlink_to("/nonexistent/target")
+
+    sizes, unreadable = _walk_local_keys(str(tmp_path))
+
+    assert sizes == {"a.txt": 2}
+    assert unreadable == ["b.txt"]
+
+
+def test_sync_keeps_remote_object_when_local_stat_fails(s3, tmp_path: Path):
+    """本地 stat 失败时，远端同名对象不能被当成「多余」而删除。"""
+    s3.put_object(Bucket="bucket", Key="b.txt", Body=b"remote-only-if-lost")
+    _write(tmp_path, "a.txt", b"ok")
+    (tmp_path / "b.txt").symlink_to("/nonexistent/target")
+
+    result = sync(str(tmp_path), "bucket", s3)
+
+    assert result.failed == ["b.txt"]
+    assert result.deleted == []
+    keys = [obj["Key"] for obj in s3.list_objects_v2(Bucket="bucket").get("Contents", [])]
+    assert keys == ["a.txt", "b.txt"]
+
+
+def test_sync_still_deletes_genuinely_missing_keys(s3, tmp_path: Path):
+    """回归护栏：正常删除路径不受 unreadable 保护影响。"""
+    s3.put_object(Bucket="bucket", Key="gone.txt", Body=b"stale")
+    _write(tmp_path, "a.txt", b"ok")
+
+    result = sync(str(tmp_path), "bucket", s3)
+
+    assert result.deleted == ["gone.txt"]
+    assert result.failed == []

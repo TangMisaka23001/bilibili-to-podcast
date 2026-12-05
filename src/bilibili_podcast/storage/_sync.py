@@ -39,14 +39,22 @@ class SyncResult:
     failed: list[str] = field(default_factory=list)
 
 
-def _walk_local_keys(local_root: str) -> dict[str, int]:
+def _walk_local_keys(local_root: str) -> tuple[dict[str, int], list[str]]:
     """Map every local file's relative key to its size in bytes.
 
     Download artefacts are left out: they are not part of the published
     output, so they must not be uploaded — and they must not make the
     bucket keep a stale copy either (see :func:`sync`'s mirror deletion).
+
+    Returns ``(sizes, unreadable)``. A file whose size cannot be read is
+    reported in ``unreadable`` instead of being dropped: a key missing from
+    ``sizes`` is indistinguishable from a deleted file, and :func:`sync`
+    deletes remote-only keys, so silently skipping it would erase the remote
+    object because of a transient stat failure (permissions, a network mount,
+    a concurrent rename).
     """
     sizes: dict[str, int] = {}
+    unreadable: list[str] = []
     for root, _, files in os.walk(local_root):
         for name in files:
             abs_path = os.path.join(root, name)
@@ -57,9 +65,10 @@ def _walk_local_keys(local_root: str) -> dict[str, int]:
                 continue
             try:
                 sizes[key] = os.path.getsize(abs_path)
-            except OSError:
-                continue
-    return sizes
+            except OSError as e:
+                logger.error(f"===> failed to stat {key}: {e}")
+                unreadable.append(key)
+    return sizes, sorted(unreadable)
 
 
 def _upload_all(
@@ -123,6 +132,58 @@ def _needs_upload(
     return not _content_matches(local_path, remote_size, remote_etag)
 
 
+def _delete_all(
+    client: BaseClient,
+    bucket_name: str,
+    keys: list[str],
+) -> tuple[list[str], list[str]]:
+    """Delete ``keys``; returns ``(deleted, failed)``, both in ``keys`` order."""
+    deleted: list[str] = []
+    failed: list[str] = []
+    for key in keys:
+        try:
+            client.delete_object(Bucket=bucket_name, Key=key)
+        except ClientError as e:
+            logger.error(f"===> failed to delete {key}: {e}")
+            failed.append(key)
+            continue
+        deleted.append(key)
+        logger.info(f"===> deleted {key}")
+    return deleted, failed
+
+
+def _plan_mirror(
+    local_root: str,
+    local_sizes: dict[str, int],
+    remote: dict[str, tuple[int, str]],
+    force_prefixes: tuple[str, ...],
+    force_keys: tuple[str, ...],
+    force_suffixes: tuple[str, ...],
+) -> tuple[list[str], list[str], list[str]]:
+    """Decide which keys to upload, delete, and skip; all three sorted.
+
+    ``to_delete`` is derived from ``remote`` minus ``local_sizes``, so any key
+    the caller could not stat is in here. The caller must subtract those before
+    deleting anything: a key missing from ``local_sizes`` is indistinguishable
+    from a deleted file.
+    """
+    to_upload = sorted(
+        key
+        for key in local_sizes
+        if _needs_upload(
+            key,
+            os.path.join(local_root, key.replace("/", os.sep)),
+            remote,
+            force_prefixes,
+            force_keys,
+            force_suffixes,
+        )
+    )
+    to_delete = sorted(set(remote) - set(local_sizes))
+    to_skip = sorted(set(local_sizes) - set(to_upload))
+    return to_upload, to_delete, to_skip
+
+
 def sync(
     local_root: str,
     bucket_name: str,
@@ -138,36 +199,29 @@ def sync(
     changes every run but whose size may not); ``force_suffixes`` re-uploads
     keys by suffix (e.g. ``chapters.json``, so a Content-Type fix reaches
     objects whose bytes did not change).
+
+    A local file whose size cannot be read is reported in ``failed`` and left
+    alone: it is neither uploaded nor counted as remote-only, so a transient
+    stat failure can never delete the remote object.
     """
-    local_sizes = _walk_local_keys(local_root)
+    local_sizes, unreadable = _walk_local_keys(local_root)
     remote = _list_remote(client, bucket_name)
 
-    to_upload = sorted(
-        key
-        for key in local_sizes
-        if _needs_upload(
-            key,
-            os.path.join(local_root, key.replace("/", os.sep)),
-            remote,
-            force_prefixes,
-            force_keys,
-            force_suffixes,
-        )
+    to_upload, to_delete, to_skip = _plan_mirror(
+        local_root, local_sizes, remote, force_prefixes, force_keys, force_suffixes
     )
-    to_delete = sorted(set(remote) - set(local_sizes))
-    to_skip = sorted(set(local_sizes) - set(to_upload))
+    # A stat failure must never look like a deletion, so drop those keys from
+    # the delete set before any object is removed from the bucket.
+    to_delete = sorted(set(to_delete) - set(unreadable))
 
-    uploaded, failed = _upload_all(client, bucket_name, local_root, to_upload)
-    result = SyncResult(uploaded=uploaded, deleted=[], skipped=to_skip, failed=failed)
+    uploaded, upload_failed = _upload_all(client, bucket_name, local_root, to_upload)
+    deleted, delete_failed = _delete_all(client, bucket_name, to_delete)
 
-    for key in to_delete:
-        try:
-            client.delete_object(Bucket=bucket_name, Key=key)
-        except ClientError as e:
-            logger.error(f"===> failed to delete {key}: {e}")
-            result.failed.append(key)
-            continue
-        result.deleted.append(key)
-        logger.info(f"===> deleted {key}")
-
-    return result
+    return SyncResult(
+        uploaded=uploaded,
+        deleted=deleted,
+        skipped=to_skip,
+        # Upload failures come first (sorted), then delete failures: a caller
+        # reading this list needs to know which side broke.
+        failed=sorted(upload_failed + unreadable) + delete_failed,
+    )
