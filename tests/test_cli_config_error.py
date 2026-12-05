@@ -14,10 +14,10 @@ import json
 
 import pytest
 
-from bilibili_podcast.cli import fetch, rss_cmd, size, summarize
+from bilibili_podcast.cli import fetch, gen_index, rss_cmd, size, summarize, sync
 
 #: 这些入口读取 sources.json，文件缺失即 ``ConfigError``。
-_ACTIVE_CONFIG_ENTRIES = (fetch, rss_cmd, summarize)
+_ACTIVE_CONFIG_ENTRIES = (fetch, rss_cmd, summarize, gen_index, sync)
 
 
 def _write_bad_sources(tmp_path):

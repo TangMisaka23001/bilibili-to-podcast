@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 
-from bilibili_podcast.config_loader import add_backend_argument, load_active_config
+from bilibili_podcast.config_loader import ConfigError, add_backend_argument, load_active_config
 from bilibili_podcast.storage import make_s3_client, sync
 from bilibili_podcast.store import resolve_backend
 
@@ -29,7 +29,11 @@ def main(argv: list[str] | None = None) -> int:
     add_backend_argument(parser)
     args = parser.parse_args(argv)
 
-    config = load_active_config(args.config)
+    try:
+        config = load_active_config(args.config)
+    except ConfigError as e:
+        print(f"error: {e}")
+        return 1
     # 只看后端类型，不去构造 store：远端模式下这条命令什么都不做，
     # 因此没必要（也不应该）因为 R2 凭据缺失而报错。
     if resolve_backend(config, args.backend) != "local":

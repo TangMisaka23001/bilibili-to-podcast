@@ -12,7 +12,7 @@ from pathlib import Path
 
 from bilibili_api.channel_series import ChannelSeries, ChannelSeriesType
 
-from bilibili_podcast.config_loader import add_backend_argument, load_active_config
+from bilibili_podcast.config_loader import ConfigError, add_backend_argument, load_active_config
 from bilibili_podcast.logger import get_logger
 from bilibili_podcast.store import S3Path, StorePath, as_root, resolve_root
 
@@ -347,7 +347,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     add_backend_argument(parser)
     args = parser.parse_args(argv)
-    config = load_active_config(args.config)
+    try:
+        config = load_active_config(args.config)
+    except ConfigError as e:
+        print(f"error: {e}")
+        return 1
     root = resolve_root(config, args.output_root, args.backend)
     output = args.output or (root / "index.html")
     generate(args.config, output, output_root=root)
