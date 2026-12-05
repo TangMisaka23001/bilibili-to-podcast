@@ -65,9 +65,15 @@ try:
         _verdict,
     )
 except ImportError as exc:
-    # The sibling file ships next to this one; if it is gone the cron job must
-    # say so plainly instead of dying with an import traceback mid-run.
-    raise SystemExit(f"weekly_diagnose.py is missing next to weekly_run.py: {exc}") from exc
+    # ``ImportError`` covers three different failures and naming the wrong one
+    # sends the reader hunting in the wrong file.  Only ``ModuleNotFoundError``
+    # whose ``name`` is the sibling itself means "not there"; a plain
+    # ``ImportError`` (``cannot import name '_classify'``) and a
+    # ``ModuleNotFoundError`` for anything else both mean the file is present
+    # but something about it is broken.
+    if isinstance(exc, ModuleNotFoundError) and exc.name == "weekly_diagnose":
+        raise SystemExit(f"weekly_diagnose.py is missing next to weekly_run.py: {exc}") from exc
+    raise SystemExit(f"weekly_diagnose.py could not be loaded: {exc}") from exc
 
 
 class _ResolveRoot(Protocol):
