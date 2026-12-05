@@ -86,12 +86,12 @@ def _make_series(ref: ChannelRef) -> ChannelSeries:
     )
 
 
-def _api_type(t: ChannelType) -> ChannelSeriesType:
-    return ChannelSeriesType.SEASON if t == ChannelType.SEASON else ChannelSeriesType.SERIES
+def _api_type(kind: ChannelType) -> ChannelSeriesType:
+    return ChannelSeriesType.SEASON if kind == ChannelType.SEASON else ChannelSeriesType.SERIES
 
 
-def _order(t: ChannelType) -> ChannelOrder:
-    return ChannelOrder.DEFAULT if t == ChannelType.SEASON else ChannelOrder.CHANGE
+def _order(kind: ChannelType) -> ChannelOrder:
+    return ChannelOrder.DEFAULT if kind == ChannelType.SEASON else ChannelOrder.CHANGE
 
 
 def _channel_dir(output_root: PathLike, ref: ChannelRef) -> PathLike:
